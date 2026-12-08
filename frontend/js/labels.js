@@ -1,0 +1,392 @@
+﻿window.activeDraggingAnchorId = null;
+window._hoveredClusterTag = null;
+window._labelRafStarted = false;
+
+function hexToRgba(hex, alpha) {
+  if (!hex || !hex.startsWith("#")) return `rgba(148, 163, 184, ${alpha})`;
+  const clean = hex.replace("#", "");
+  const bigint = parseInt(clean, 16);
+  const r = (bigint >> 16) & 255;
+  const g = (bigint >> 8) & 255;
+  const b = bigint & 255;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+function buildFloatingLabels() {
+  const overlay = document.getElementById("cluster-floating-labels-layer");
+  if (!overlay || !window.graphState) return;
+  overlay.innerHTML = "";
+
+  const lcfg = window.BIBSORT_VISUAL?.labels || { baseOpacity: 0.90, activeOpacity: 1.0, dimmedOpacity: 0.16 };
+  const palette = window.graphState.palette || {};
+  const allTags = window.graphState.floating_tags || window.graphState.all_tags || [];
+
+  allTags.forEach((rawTag) => {
+    if (rawTag.startsWith("#Meta:") || rawTag.startsWith("#Medium:") || rawTag.startsWith("#Type:")) return;
+
+    const cleanText = rawTag
+      .split(":")
+      .pop()
+      .replace(/^#(Domain|Cluster|Topic)_/, "")
+      .replace(/^#/, "")
+      .replace(/([A-Z])/g, " $1")
+      .replace(/_/g, " ")
+      .trim();
+
+    const hexColor = palette[rawTag] || "#94a3b8";
+    const baseColor = hexToRgba(hexColor, lcfg.baseOpacity);
+    const activeColor = hexToRgba(hexColor, lcfg.activeOpacity);
+    const dimmedColor = hexToRgba(hexColor, lcfg.dimmedOpacity);
+
+    const div = document.createElement("div");
+    div.className = "floating-cluster-label";
+    div.style.color = baseColor;
+    div.style.background = "transparent";
+    div.style.border = "none";
+    div.innerText = cleanText;
+    div.setAttribute("data-clean-text", cleanText);
+    div.setAttribute("data-tag-target", rawTag);
+    div.setAttribute("data-base-color", baseColor);
+    div.setAttribute("data-active-color", activeColor);
+    div.setAttribute("data-dimmed-color", dimmedColor);
+
+    div.onmousedown = function (e) {
+      e.stopPropagation();
+      e.preventDefault();
+      window.activeDraggingAnchorId = "physics_anchor_" + rawTag.replace(/^#/, "");
+      if (window.network) {
+        window.network.setOptions({ interaction: { dragView: false } });
+      }
+      this.style.color = activeColor;
+    };
+
+    div.onclick = function (e) {
+      e.stopPropagation();
+      if (typeof triggerLabelKineticEffect === "function") {
+        triggerLabelKineticEffect(this, cleanText);
+      }
+      if (typeof setSingleTreeTag === "function") {
+        setSingleTreeTag(rawTag);
+      }
+    };
+
+    div.onmouseenter = function () {
+      window._hoveredClusterTag = rawTag;
+      this.style.transform = "translate(-50%, -50%) scale(1.06)";
+      this.style.color = activeColor;
+      if (typeof triggerLabelKineticEffect === "function") {
+        triggerLabelKineticEffect(this, cleanText);
+      }
+      if (window.network) window.network.redraw();
+    };
+
+    div.onmouseleave = function () {
+      if (window._hoveredClusterTag === rawTag) {
+        window._hoveredClusterTag = null;
+        if (window.network) window.network.redraw();
+      }
+      updateFloatingLabelVisualStates(window.selectedTreeTags || new Set());
+    };
+
+    overlay.appendChild(div);
+  });
+
+  updateFloatingLabelVisualStates(window.selectedTreeTags || new Set());
+  startContinuousLabelLoop();
+}
+
+function startContinuousLabelLoop() {
+  if (window._labelRafStarted) return;
+  window._labelRafStarted = true;
+  function tick() {
+    slideFloatingOverlayLabels();
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
+
+function updateFloatingLabelVisualStates(selectedSet) {
+  const overlay = document.getElementById("cluster-floating-labels-layer");
+  if (!overlay) return;
+
+  const hasSelection = selectedSet && selectedSet.size > 0;
+  const applicableTags = new Set(selectedSet || []);
+  if (hasSelection && window.graphState?.metadata) {
+    Object.values(window.graphState.metadata).forEach((meta) => {
+      const tags = meta.tags || [];
+      if (tags.some((t) => selectedSet.has(t))) {
+        tags.forEach((t) => applicableTags.add(t));
+      }
+    });
+  }
+
+  for (const labelDiv of overlay.children) {
+    const targetTag = labelDiv.getAttribute("data-tag-target");
+    const baseColor = labelDiv.getAttribute("data-base-color");
+    const activeColor = labelDiv.getAttribute("data-active-color");
+    const dimmedColor = labelDiv.getAttribute("data-dimmed-color");
+
+    if (hasSelection) {
+      if (selectedSet.has(targetTag)) {
+        labelDiv.style.transform = "translate(-50%, -50%) scale(1.07)";
+        labelDiv.style.color = activeColor;
+      } else if (applicableTags.has(targetTag)) {
+        labelDiv.style.transform = "translate(-50%, -50%) scale(1.0)";
+        labelDiv.style.color = baseColor;
+      } else {
+        labelDiv.style.transform = "translate(-50%, -50%) scale(0.97)";
+        labelDiv.style.color = dimmedColor;
+      }
+    } else {
+      labelDiv.style.transform = "translate(-50%, -50%) scale(1.0)";
+      labelDiv.style.color = baseColor;
+    }
+  }
+}
+function slideFloatingOverlayLabels() {
+  const overlay = document.getElementById("cluster-floating-labels-layer");
+  if (!overlay || !window.network || !window.visNodes || !window.graphState) return;
+
+  const lcfg = window.BIBSORT_VISUAL?.labels || {
+    minFontSize: 11,
+    maxFontSize: 34,
+    fontBase: 8,
+    fontScaleFactor: 1.9,
+    stackSpacingPx: 22,
+  };
+
+  const curScale = window.network.getScale();
+  const allNodes = window.visNodes.get();
+  const metadata = window.graphState.metadata || {};
+  const clustersMap = {};
+
+  const visibleNodes = allNodes.filter((n) => !n.is_anchor && n.opacity !== 0.1);
+  if (visibleNodes.length === 0) return;
+
+  const positions = window.network.getPositions(visibleNodes.map((n) => n.id));
+
+  for (const n of visibleNodes) {
+    const meta = metadata[n.id];
+    const canvasPos = positions[n.id];
+    if (!meta || !canvasPos) continue;
+
+    const r = Number(n.size || 15);
+    (meta.tags || []).forEach((t) => {
+      if (!clustersMap[t]) clustersMap[t] = [];
+      clustersMap[t].push({ x: canvasPos.x, y: canvasPos.y, r });
+    });
+  }
+
+  const placedLabels = [];
+
+  for (const labelDiv of overlay.children) {
+    const rawTag = labelDiv.getAttribute("data-tag-target");
+    const pts = clustersMap[rawTag];
+
+    let minSizeRequired = 3;
+    if (curScale >= 0.75) minSizeRequired = 2;
+
+    if (pts && pts.length >= minSizeRequired) {
+      let cX = 0;
+      let cY = 0;
+      pts.forEach((p) => {
+        cX += p.x;
+        cY += p.y;
+      });
+      cX /= pts.length;
+      cY /= pts.length;
+
+      const dynamicFontSize = Math.min(
+        21,
+        Math.max(11, Math.round(9.5 + Math.sqrt(pts.length) * 1.65))
+      );
+      labelDiv.style.fontSize = `${dynamicFontSize}px`;
+
+      placedLabels.push({
+        tag: rawTag,
+        el: labelDiv,
+        cx: window.network.canvasToDOM({ x: cX, y: cY }).x,
+        cy: window.network.canvasToDOM({ x: cX, y: cY }).y,
+      });
+      continue;
+    }
+
+    labelDiv.style.left = "-9999px";
+  }
+
+  const buckets = [];
+  for (const item of placedLabels) {
+    let bucket = buckets.find((b) => Math.abs(b.cx - item.cx) < 2 && Math.abs(b.cy - item.cy) < 2);
+    if (!bucket) {
+      bucket = { cx: item.cx, cy: item.cy, items: [] };
+      buckets.push(bucket);
+    }
+    bucket.items.push(item);
+  }
+
+  for (const bucket of buckets) {
+    bucket.items.sort((a, b) => a.tag.localeCompare(b.tag));
+    const count = bucket.items.length;
+    const stepY = lcfg.stackSpacingPx;
+    const startOffset = -((count - 1) * stepY) * 0.5;
+
+    bucket.items.forEach((item, idx) => {
+      item.el.style.left = `${bucket.cx}px`;
+      item.el.style.top = `${bucket.cy + startOffset + idx * stepY}px`;
+    });
+  }
+
+  syncNodeAuthorLabels();
+}
+
+function ensureNodeAuthorOverlay() {
+  const host = document.getElementById("left-pane");
+  if (!host) return null;
+  let layer = document.getElementById("node-author-labels-layer");
+  if (!layer) {
+    layer = document.createElement("div");
+    layer.id = "node-author-labels-layer";
+    layer.style.position = "absolute";
+    layer.style.top = "46px";
+    layer.style.left = "0";
+    layer.style.right = "0";
+    layer.style.bottom = "0";
+    layer.style.pointerEvents = "none";
+    layer.style.zIndex = "6";
+    layer.style.overflow = "hidden";
+    host.appendChild(layer);
+  }
+  return layer;
+}
+
+window.toggleAllAuthorNameplates = function (enabled) {
+  localStorage.setItem("bibsort_show_all_nameplates", enabled ? "1" : "0");
+  if (typeof syncNodeAuthorLabels === "function") syncNodeAuthorLabels();
+};
+
+function syncNodeAuthorLabels() {
+  const layer = ensureNodeAuthorOverlay();
+  if (!layer || !window.network || !window.visNodes || !window.graphState) return;
+
+  const showAll = localStorage.getItem("bibsort_show_all_nameplates") === "1";
+  const chk = document.getElementById("toggle-all-nameplates");
+  if (chk && chk.checked !== showAll) chk.checked = showAll;
+
+  const selectedTreeTags = window.selectedTreeTags || new Set();
+  const query = (document.getElementById("search-input")?.value || "").trim().toLowerCase();
+  const hasFilter = selectedTreeTags.size > 0 || query.length > 0;
+  const clickedId = window.activeSelectedNode;
+  const hoveredId = window._hoveredNodeId;
+  const hoveredCluster = window._hoveredClusterTag;
+
+  if (!window._authorLabelMap) window._authorLabelMap = new Map();
+
+  if (!showAll && !hasFilter && !clickedId && !hoveredId && !hoveredCluster) {
+    for (const el of window._authorLabelMap.values()) {
+      el.style.display = "none";
+    }
+    return;
+  }
+
+  const themeId = document.documentElement.getAttribute("data-theme") || "hm-10";
+  const pal = window.DR_PALETTES?.[themeId];
+  const isLight = pal ? Boolean(pal.isLight) : false;
+  const textRgb = isLight ? "15, 23, 42" : "248, 250, 252";
+  const haloHex = pal ? pal.bgMain : (isLight ? "#f4f5f8" : "#05070A");
+  const fontFace = typeof getActiveUiFontStack === "function" ? getActiveUiFontStack() : "'Segoe UI', Tahoma, sans-serif";
+
+  const metadata = window.graphState.metadata || {};
+  const allNodes = window.visNodes.get().filter((n) => !n.is_anchor);
+  const positions = window.network.getPositions(allNodes.map((n) => n.id));
+  const activeIds = new Set();
+
+  for (const n of allNodes) {
+    const pos = positions[n.id];
+    const meta = metadata[n.id];
+    if (!pos || !meta) continue;
+
+    activeIds.add(n.id);
+    let el = window._authorLabelMap.get(n.id);
+    if (!el) {
+      el = document.createElement("div");
+      el.style.position = "absolute";
+      el.style.transform = "translate(-50%, 0)";
+      el.style.whiteSpace = "nowrap";
+      el.style.fontWeight = "500";
+      el.style.letterSpacing = "0.01em";
+      el.style.pointerEvents = "none";
+      layer.appendChild(el);
+      window._authorLabelMap.set(n.id, el);
+    }
+
+    let isVisible = showAll;
+    if (!isVisible) {
+      if (clickedId || hoveredId) {
+        isVisible = (n.id === clickedId) || (n.id === hoveredId);
+      } else if (hasFilter) {
+        const tagMatch = selectedTreeTags.size === 0 || (meta.tags || []).some((t) => selectedTreeTags.has(t));
+        let textMatch = true;
+        if (query.length > 0) {
+          const hay = `${meta.authors} ${meta.title} ${meta.abstract} ${meta.generated_summary} ${meta.notes} ${meta.quotes}`.toLowerCase();
+          textMatch = hay.includes(query);
+        }
+        isVisible = tagMatch && textMatch;
+      } else if (hoveredCluster) {
+        isVisible = (meta.tags || []).includes(hoveredCluster);
+      }
+    }
+
+    if (!isVisible) {
+      el.style.display = "none";
+      continue;
+    }
+
+    const isPrimary = (clickedId === n.id) || (hoveredId === n.id);
+    const r = Number(n.size || 15);
+    const domPt = window.network.canvasToDOM({ x: pos.x, y: pos.y + r });
+
+    el.style.display = "block";
+    el.textContent = n.label || "";
+    el.style.fontFamily = fontFace;
+    el.style.fontSize = `${isPrimary ? 11.5 : 10}px`;
+    el.style.color = `rgba(${textRgb}, ${isPrimary ? 0.98 : 0.80})`;
+    el.style.textShadow = `0 0 4px ${haloHex}, 1px 1px 0 ${haloHex}, -1px -1px 0 ${haloHex}`;
+    el.style.left = `${domPt.x}px`;
+    el.style.top = `${domPt.y + 4}px`;
+  }
+
+  for (const [id, el] of window._authorLabelMap.entries()) {
+    if (!activeIds.has(id)) {
+      el.remove();
+      window._authorLabelMap.delete(id);
+    }
+  }
+}
+
+window.addEventListener("mousemove", (e) => {
+  if (!window.activeDraggingAnchorId || !window.network) return;
+  const canvasEl = document.getElementById("mynetwork");
+  if (!canvasEl) return;
+  const rect = canvasEl.getBoundingClientRect();
+  const canvasPos = window.network.DOMtoCanvas({
+    x: e.clientX - rect.left,
+    y: e.clientY - rect.top,
+  });
+  window.network.moveNode(window.activeDraggingAnchorId, canvasPos.x, canvasPos.y);
+  slideFloatingOverlayLabels();
+  window.network.startSimulation();
+});
+
+window.addEventListener("mouseup", () => {
+  if (!window.activeDraggingAnchorId) return;
+  window.activeDraggingAnchorId = null;
+  if (window.network) {
+    window.network.setOptions({ interaction: { dragView: true } });
+    window.network.startSimulation();
+  }
+  updateFloatingLabelVisualStates(window.selectedTreeTags || new Set());
+});
+
+
+
+

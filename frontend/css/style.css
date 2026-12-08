@@ -1,0 +1,174 @@
+﻿:root {
+  --font-ui: 'Space Grotesk', 'Inter', -apple-system, sans-serif;
+  --font-reading: 'Inter', 'IBM Plex Sans', sans-serif;
+  --mono-font: 'JetBrains Mono', monospace;
+  --pixel-font: 'Silkscreen', 'JetBrains Mono', monospace;
+
+  --bg-main: #05070A;
+  --bg-panel: #0B0E14;
+  --bg-elevated: #131924;
+  --bg-input: #040508;
+  --text-main: #CBE7F5;
+  --text-muted: #6C8FA3;
+  --text-bright: #F2FAFF;
+  --accent: #9CD8F2;
+  --accent-contrast: #05070A;
+  --border-hard: #4A6B7D;
+  --border-dim: #1B2633;
+  --dither-dot: rgba(0, 0, 0, 0);
+  --glow-bg: none;
+  --label-glow: 0 0 14px rgba(156, 216, 242, 0.35);
+  --shadow-pixel: 3px 3px 0px #000000;
+  --btn-bevel: inset 1px 1px 0px rgba(255, 255, 255, 0.16), inset -2px -2px 0px rgba(0, 0, 0, 0.75);
+  --btn-bevel-active: inset 2px 2px 0px rgba(0, 0, 0, 0.85), inset -1px -1px 0px rgba(255, 255, 255, 0.14);
+}
+
+[data-font="segoe"]     { --font-ui: "Segoe UI", Tahoma, sans-serif; --mono-font: "Segoe UI", Tahoma, sans-serif; }
+[data-font="consolas"]  { --font-ui: "Consolas", "Lucida Console", monospace; --mono-font: "Consolas", monospace; }
+[data-font="georgia"]   { --font-ui: "Georgia", "Times New Roman", serif; --mono-font: "Georgia", serif; }
+[data-font="trebuchet"] { --font-ui: "Trebuchet MS", Verdana, sans-serif; --mono-font: "Trebuchet MS", sans-serif; }
+[data-font="courier"]   { --font-ui: "Courier New", Courier, monospace; --mono-font: "Courier New", monospace; }
+[data-font="pixel"]     { --font-ui: "Silkscreen", "Lucida Console", monospace; --mono-font: "Silkscreen", "Lucida Console", monospace; }
+
+* {
+  box-sizing: border-box;
+  border-radius: 0px !important;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  background: var(--bg-main);
+  color: var(--text-main);
+}
+
+body, button, input, select, textarea,
+#filter-bar, .modal-card, .sidebar-header,
+.floating-cluster-label, .tree-popover, .btn {
+  font-family: var(--font-ui) !important;
+}
+
+#sidebar-content .summary-box,
+#sidebar-content .meta-block div:not(.meta-label),
+#sidebar-content h4 {
+  font-family: var(--font-reading) !important;
+}
+
+#dashboard-wrapper {
+  display: flex;
+  flex-direction: row;
+  width: 100vw;
+  height: 100vh;
+}
+
+#left-pane {
+  flex: 1;
+  min-width: 0;
+  height: 100vh;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-main);
+  background-image:
+    var(--glow-bg),
+    radial-gradient(var(--dither-dot) 1px, transparent 0);
+  background-size: 100% 100%, 4px 4px;
+}
+
+#filter-bar {
+  background: var(--bg-panel);
+  border-bottom: 1.5px solid var(--border-hard);
+  padding: 8px 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  z-index: 20;
+}
+
+.bar-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bar-divider {
+  border-left: 1px dashed var(--border-dim);
+  padding-left: 8px;
+}
+
+.physics-strip { gap: 10px; }
+.slider-cell { display: flex; flex-direction: column; width: 84px; }
+.slider-meta {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--mono-font);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-hard);
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 10px;
+  height: 12px;
+  background: var(--accent);
+  border: 1px solid var(--bg-main);
+  cursor: pointer;
+}
+
+.legend-strip { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
+.dot { display: inline-block; width: 8px; height: 8px; border: 1px solid var(--border-hard); }
+.dot.fav { background: #4ade80; }
+.dot.mix { background: #facc15; }
+.dot.crit { background: #f87171; }
+.dot.neu { background: #94a3b8; }
+
+#mynetwork {
+  flex: 1;
+  width: 100%;
+  min-height: 300px;
+}
+
+#cluster-floating-labels-layer {
+  position: absolute;
+  top: 46px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+  z-index: 5;
+  overflow: hidden;
+}
+
+.floating-cluster-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-weight: 700;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: grab;
+  user-select: none;
+  background: transparent;
+  border: none;
+  text-shadow: var(--label-glow);
+}
+
+

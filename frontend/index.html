@@ -1,0 +1,391 @@
+﻿<!DOCTYPE html>
+<html lang="en" data-theme="hm-10">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BibSort v2 // Literature Synthesis Terminal</title>
+  <link rel="preconnect" href="https://googleapis.com" />
+  <link rel="preconnect" href="https://gstatic.com" crossorigin />
+  <link href="https://googleapis.com" rel="stylesheet" />
+  <script src="/static/js/vis-network.min.js"></script>
+  <link rel="stylesheet" href="/static/css/style.css?v=78" />
+  <link rel="stylesheet" href="/static/css/components.css?v=78" />
+  <style>
+    #dashboard-wrapper { display: flex !important; flex-direction: row !important; width: 100vw !important; height: 100vh !important; overflow: hidden !important; }
+    #left-pane { flex: 1 1 auto !important; min-width: 0 !important; height: 100vh !important; display: flex !important; flex-direction: column !important; position: relative !important; }
+    #mynetwork { flex: 1 1 auto !important; width: 100% !important; height: 100% !important; min-height: 0 !important; position: relative !important; }
+    #right-sidebar { flex: 0 0 400px !important; width: 400px !important; height: 100vh !important; display: flex !important; flex-direction: column !important; }
+    .check-row input[type="checkbox"] { width: auto !important; flex-shrink: 0; }
+  </style>
+</head>
+<body>
+  <div id="dashboard-wrapper">
+    <div id="left-pane">
+      <div id="filter-bar">
+        <div class="bar-group">
+          <button class="btn btn-secondary" onclick="openProjectModal()" title="Switch or Create Project">
+            [DIR] <span id="active-project-label">Select Project</span>
+          </button>
+
+          <div id="ontology-tree-wrapper" style="position:relative;">
+            <button class="btn btn-outline" onclick="toggleOntologyTreePopover(event)">
+              [TREE] <span id="tree-trigger-text">Ontology Tree (All)</span> v
+            </button>
+            <div id="ontology-tree-popover" class="tree-popover hidden">
+              <div class="tree-popover-header">
+                <span>Ontology Branches</span>
+                <div style="display:flex;gap:8px;align-items:center;">
+                  <button class="btn-link" id="btn-tree-sort" onclick="toggleOntologyTreeSort(event)">Sort: A-Z</button>
+                  <button class="btn-link" onclick="clearOntologyTreeSelection(event)">Clear All</button>
+                </div>
+              </div>
+              <div id="ontology-tree-body"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bar-group bar-divider">
+          <select id="search-field" onchange="executeCombinedFilter()">
+            <option value="all">All Fields</option>
+            <option value="authors">Author(s)</option>
+            <option value="title">Title</option>
+            <option value="abstract">Abstract/Summary</option>
+            <option value="notes">Notes</option>
+          </select>
+          <input type="text" id="search-input" oninput="executeCombinedFilter()" placeholder="Filter library..." />
+        </div>
+
+        <div class="bar-group bar-divider physics-strip">
+          <div class="slider-cell">
+            <div class="slider-meta"><span>Gravity</span><span id="val-gravity">-100</span></div>
+            <input type="range" id="physics-gravity" min="-1000" max="-30" value="-100" step="10" oninput="adjustNetworkPhysicsRuntime()" />
+          </div>
+          <div class="slider-cell">
+            <div class="slider-meta"><span>Distance</span><span id="val-distance">140</span></div>
+            <input type="range" id="physics-distance" min="50" max="1500" value="140" step="10" oninput="adjustNetworkPhysicsRuntime()" />
+          </div>
+          <div class="slider-cell">
+            <div class="slider-meta"><span>Dampen</span><span id="val-damping">0.55</span></div>
+            <input type="range" id="physics-damping" min="10" max="100" value="55" step="5" oninput="adjustNetworkPhysicsRuntime()" />
+          </div>
+        </div>
+
+        <div class="bar-group bar-divider">
+          <button class="btn btn-outline" onclick="openSettingsModal()" title="Display Themes, Stance Layers & GenAI Configuration">[SETTINGS]</button>
+          <button class="btn btn-outline" id="btn-undo" onclick="performUndo()" title="Undo last edit (Ctrl+Z)" disabled>[UNDO]</button>
+          <button class="btn btn-outline" id="btn-redo" onclick="performRedo()" title="Redo last edit (Ctrl+Y)" disabled>[REDO]</button>
+          <button class="btn btn-info" id="btn-enrich" onclick="runOnlineEnrichment()">[SYNC]</button>
+          <button class="btn btn-purple" id="btn-nlp" onclick="runBatchNLP()">[GENAI]</button>
+          <button class="btn btn-success" onclick="openExportModal()">[SAVE]</button>
+        </div>
+      </div>
+
+      <div id="mynetwork"></div>
+      <div id="cluster-floating-labels-layer"></div>
+      <div id="status-toast" class="hidden"></div>
+    </div>
+
+    <aside id="right-sidebar">
+      <div class="sidebar-header">
+        <div>
+          <h3>[INSPECTOR]</h3>
+          <p>Select a node to inspect metadata &amp; stances.</p>
+        </div>
+        <label class="btn btn-sm btn-outline" title="Ingest new PDF into project">
+          [+PDF]
+          <input type="file" accept=".pdf" hidden onchange="uploadNewPdfSource(this.files[0])" />
+        </label>
+      </div>
+      <div id="sidebar-content">
+        <div class="empty-state">Select a node on the canvas to inspect records and edge stances.</div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- MODAL 1: Project Launcher & File Importer -->
+  <div id="project-modal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>[DIR] BibSort Projects</h3>
+        <button class="close-btn" onclick="closeModal('project-modal')">[X]</button>
+      </div>
+      <div class="modal-body two-col">
+        <div>
+          <h4>Saved Local Projects</h4>
+          <p class="muted">Scanned from <code>./BibSort_Projects</code> &amp; recent paths.</p>
+          <div id="project-list-container" class="scroll-list"></div>
+        </div>
+        <div class="col-divider">
+          <h4>Create New Project</h4>
+          <label class="field-label">Project Name</label>
+          <input type="text" id="new-project-name" placeholder="e.g., Synthesis_Library_2026" />
+
+          <label class="field-label">Custom Save Directory (optional)</label>
+          <input type="text" id="new-project-dir" placeholder="Leave blank for ./BibSort_Projects" />
+
+          <label class="field-label">Ontology Mode</label>
+          <select id="new-project-ontology">
+            <option value="hybrid" selected>Hybrid (GenAI 4-Axis + External Taxonomy)</option>
+            <option value="clustering">GenAI 4-Axis Ontology Only</option>
+            <option value="taxonomy">Normalized External Taxonomies</option>
+          </select>
+
+          <label class="field-label">Import File (.bib, .ris, .csl.json, .csv, .pdf)</label>
+          <input type="file" id="new-project-file" accept=".bib,.ris,.json,.csv,.pdf" />
+
+          <button class="btn btn-primary full-width" onclick="createNewProject()">Create &amp; Open Library</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- MODAL 2: Unified Tabbed Settings Popup -->
+  <div id="settings-modal" class="modal-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3>[SETTINGS] Display, Layers &amp; Configure</h3>
+        <button class="close-btn" onclick="closeModal('settings-modal')">[X]</button>
+      </div>
+
+      <div style="display:flex;border-bottom:1.5px solid var(--border-hard);background:var(--bg-input);">
+        <button type="button" id="tab-btn-display" class="btn"
+                style="flex:1;border:none;border-right:1px solid var(--border-dim);background:var(--accent);color:var(--accent-contrast);"
+                onclick="switchSettingsTab('display')">
+          [DISPLAY &amp; LAYERS]
+        </button>
+        <button type="button" id="tab-btn-configure" class="btn"
+                style="flex:1;border:none;background:transparent;color:var(--text-main);"
+                onclick="switchSettingsTab('configure')">
+          [CONFIGURE]
+        </button>
+      </div>
+
+      <!-- TAB 1: Appearance, Theme Dropdown & Stance Layers -->
+      <div id="settings-tab-display" class="modal-body">
+        <label class="field-label">Visual Theme</label>
+                <select id="settings-ui-theme" onchange="previewVisualAppearance()">
+          <option value="hm-10">HM 10 // Nanga Parbat (Night)</option>
+          <option value="hm-09">HM 09 // Dhaulagiri (Dusk)</option>
+          <option value="hm-08">HM 08 // Annapurna (Golden Hour)</option>
+          <option value="hm-07">HM 07 // Manaslu (Afternoon)</option>
+          <option value="hm-06">HM 06 // Shishapangma (Noon)</option>
+          <option value="hm-05">HM 05 // Cho Oyu (Late Morning)</option>
+          <option value="hm-04">HM 04 // Everest (Mid-Morning)</option>
+          <option value="hm-03">HM 03 // Lhotse (Early Morning)</option>
+          <option value="hm-02">HM 02 // Makalu (Sunrise)</option>
+          <option value="hm-01">HM 01 // Kangchenjunga (Pre-Dawn)</option>
+          <option value="cb-dark">CB Dark // Colorblind Safe (Okabe-Ito)</option>
+          <option value="cb-light">CB Light // Colorblind Safe (Okabe-Ito)</option>
+        </select>
+
+        <label class="field-label">UI Typography</label>
+                <select id="settings-ui-font" onchange="previewVisualAppearance()">
+          <option value="segoe">Segoe UI (Modern Geometric Sans)</option>
+          <option value="consolas">Consolas (Precision Terminal Mono)</option>
+          <option value="georgia">Georgia (Academic Editorial Serif)</option>
+          <option value="trebuchet">Trebuchet MS (Humanist Tech Sans)</option>
+          <option value="courier">Courier New (Archive Typewriter)</option>
+          <option value="pixel">Silkscreen / Lucida (1-Bit Pixel)</option>
+        </select>
+        <div style="margin-top:12px;">
+          <label class="check-row" style="margin:0;">
+            <input type="checkbox" id="toggle-all-nameplates" onchange="toggleAllAuthorNameplates(this.checked)" />
+            <span>Show All Author Nameplates</span>
+          </label>
+        </div>
+        <div style="margin-top:8px;">
+          <label class="check-row" style="margin:0;">
+            <input type="checkbox" id="toggle-screen-dither" onchange="toggleFullScreenDither(this.checked)" />
+            <span>Enable 1-Bit Screen Dither</span>
+          </label>
+        </div>
+        <div style="margin-top:8px;">
+          <label class="check-row" style="margin:0;">
+            <input type="checkbox" id="toggle-text-anim" onchange="toggleTextAnimations(this.checked)" />
+            <span>Enable Label Scramble Animations</span>
+          </label>
+        </div>
+        <div style="margin-top:8px;"><label class="check-row" style="margin:0;"><input type="checkbox" id="toggle-ontology-edges" onchange="toggleOntologyEdges(this.checked)" /> <span>Show Ontology Edges</span></label></div>
+
+                <label class="field-label">Node Glass Material</label>
+        <select id="settings-node-material" onchange="previewVisualAppearance()">
+          <option value="amber-node" selected>Amber Glass (Node-Tinted)</option>
+          <option value="liquid">Liquid Glass (High-Gloss Specular)</option>
+          <option value="clear">Clear Glass (Ultra-Transparent Rim)</option>
+          <option value="standard">Standard Matte Fill</option>
+        </select>
+
+        <div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--border-dim);">
+          <label class="field-label" style="margin-top:0;">Stance Layers (On Node Click)</label>
+          <div style="display:flex;gap:14px;flex-wrap:wrap;margin:8px 0;">
+            <label class="check-row" style="margin:0;"><input type="checkbox" id="layer-citations" checked onchange="onStanceLayerToggle()" /> <span>Citations</span></label>
+            <label class="check-row" style="margin:0;"><input type="checkbox" id="layer-nlp" checked onchange="onStanceLayerToggle()" /> <span>Inferred</span></label>
+            <label class="check-row" style="margin:0;"><input type="checkbox" id="layer-manual" checked onchange="onStanceLayerToggle()" /> <span>Manual</span></label>
+          </div>
+          <div class="legend-strip" style="margin-left:0;margin-top:6px;display:flex;gap:10px;flex-wrap:wrap;">
+            <span><i class="dot fav"></i> Favorable</span>
+            <span><i class="dot mix"></i> Mixed</span>
+            <span><i class="dot crit"></i> Critical</span>
+            <span><i class="dot neu"></i> Neutral</span>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;margin-top:16px;">
+          <button type="button" class="btn btn-primary" style="width:100%;" onclick="closeModal('settings-modal')">Done</button>
+        </div>
+      </div>
+
+      <!-- TAB 2: Configure (Ontology & GenAI Engine) -->
+      <div id="settings-tab-configure" class="modal-body hidden">
+        <label class="field-label">Ontology Derivation Mode</label>
+        <select id="settings-ontology-mode">
+          <option value="hybrid">Hybrid (GenAI 4-Axis + External Taxonomy)</option>
+          <option value="clustering">GenAI 4-Axis Ontology Only</option>
+          <option value="taxonomy">External Taxonomies Only</option>
+        </select>
+
+        <label class="field-label">Synthesis &amp; Ontology Engine</label>
+        <select id="settings-nlp-provider">
+          <option value="llm_bridge" selected>GenAI LLM Bridge (Gemini / OpenAI / Ollama)</option>
+          <option value="local_lite">Offline Extractive Fallback (No LLM)</option>
+        </select>
+
+        <label class="field-label">Min Papers per Ontology Group (0 = Auto Scale)</label>
+        <input type="number" id="settings-min-cluster-size" min="0" max="100" value="0" placeholder="0 (Auto-scale by dataset size)" />
+
+        <div style="margin-top:10px;margin-bottom:6px;">
+          <label class="check-row" style="margin:0;">
+            <input type="checkbox" id="settings-llm-audit" />
+            <span>Enable LLM Ontology Consistency Audit (Prune &amp; Merge Groups)</span>
+          </label>
+        </div>
+
+        <label class="field-label">GenAI Provider</label>
+        <select id="settings-llm-preset" onchange="applyLlmPreset()">
+          <option value="gemini" selected>Google Gemini</option>
+          <option value="openai">OpenAI</option>
+          <option value="ollama">Local Ollama (Offline)</option>
+        </select>
+
+        <label class="field-label">Model</label>
+        <select id="settings-llm-model">
+          <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (Fast &amp; Free Tier)</option>
+        </select>
+
+        <input type="hidden" id="settings-llm-url" value="https://googleapis.com" />
+
+        <div id="llm-key-row">
+          <label class="field-label">API Key</label>
+          <input type="password" id="settings-llm-key" placeholder="Paste your API key..." />
+        </div>
+
+        <div style="display:flex;gap:8px;margin-top:14px;">
+          <button class="btn btn-secondary" style="flex:1;" onclick="saveProjectSettings(false)">Save</button>
+          <button class="btn btn-primary" style="flex:1;" onclick="saveProjectSettings(true)">Save &amp; Rebuild</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: Save & Modular Export Popup -->
+  <div id="export-modal" class="modal-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3>[SAVE] Save &amp; Export Project</h3>
+        <button class="close-btn" onclick="closeModal('export-modal')">[X]</button>
+      </div>
+      <div class="modal-body">
+        <div style="padding-bottom:12px;margin-bottom:12px;border-bottom:1px dashed var(--border-dim);">
+          <p class="muted" style="margin-bottom:8px;">Save your current graph, tags, and PDFs to <code>./BibSort_Projects</code> inside the project tree:</p>
+          <button class="btn btn-primary full-width" onclick="saveProjectLocally()">[SAVE] Save Project Data Locally</button>
+        </div>
+
+        <p class="muted">Or download a portable <code>.zip</code> bundle:</p>
+        <label class="check-row"><input type="checkbox" id="exp-db" checked /> <span>Project Data &amp; Settings (<code>project.db</code>)</span></label>
+        <label class="check-row"><input type="checkbox" id="exp-bib" checked /> <span>Standard Bibliography File</span></label>
+        <div class="indent-row">
+          <label class="field-label">Bibliography Format</label>
+          <select id="exp-bib-format">
+            <option value="ris">RIS (.ris -- EndNote / Zotero)</option>
+            <option value="bib">BibTeX (.bib)</option>
+            <option value="csl.json">CSL JSON (.csl.json)</option>
+            <option value="csv">CSV (.csv)</option>
+          </select>
+        </div>
+        <label class="check-row"><input type="checkbox" id="exp-pdfs" checked /> <span>Attached Full-Text PDFs (<code>pdfs/</code>)</span></label>
+        <button class="btn btn-success full-width" onclick="triggerModularExport()">[ZIP] Download Export Bundle (.zip)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: Discovered Missing Papers Drawer -->
+  <div id="suggestions-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>[SYNC] Suggested Missing Literature</h3>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button class="btn btn-primary btn-sm" id="btn-add-all-suggestions" onclick="acceptAllSuggestedPapers()">+ Add All</button>
+          <button class="close-btn" onclick="closeModal('suggestions-modal')">[X]</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <p class="muted">High-centrality works frequently cited by papers in your current library:</p>
+        <div id="suggestions-list" class="scroll-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/visual_config.js?v=78"></script>
+  <script src="/static/js/theme_palettes.js?v=78"></script>
+  <script src="/static/js/theme_ui.js?v=78"></script>
+  <script src="/static/js/tree_filter.js?v=78"></script>
+  <script src="/static/js/labels.js?v=78"></script>
+  <script src="/static/js/edge_styling.js?v=78"></script>
+  <script src="/static/js/filter.js?v=78"></script>
+  <script src="/static/js/sidebar.js?v=78"></script>
+  <script src="/static/js/sidebar_tag_picker.js?v=78"></script>
+  <script src="/static/js/sidebar_cluster_inspector.js?v=78"></script>
+  <script src="/static/js/sidebar_edge_inspector.js?v=78"></script>
+  <script src="/static/js/screen_dither.js?v=78"></script>
+  <script src="/static/js/dither_fx.js?v=78"></script>
+  <script src="/static/js/network_runtime.js?v=78"></script>
+  <script src="/static/js/history_ui.js?v=78"></script>
+  <script src="/static/js/graph.js?v=78"></script>
+  <script src="/static/js/projects_ui.js?v=78"></script>
+  <script src="/static/js/settings_ui.js?v=78"></script>
+  <script src="/static/js/actions.js?v=78"></script>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

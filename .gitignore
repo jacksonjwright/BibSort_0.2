@@ -1,0 +1,26 @@
+﻿# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# User project bundles & workspace registry (contains local paths & personal libraries)
+BibSort_Projects/
+*.bibsort/
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+
+# Environment variables & local secrets
+.env
+.env.local
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
