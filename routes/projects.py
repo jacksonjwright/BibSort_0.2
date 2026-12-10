@@ -1,3 +1,6 @@
+﻿import csv
+import io
+from fastapi.responses import Response
 import tempfile
 from pathlib import Path
 from fastapi import APIRouter, File, Form, UploadFile
@@ -90,7 +93,9 @@ async def create_project(
         finally:
             tmp_path.unlink(missing_ok=True)
 
-    DynamicOntologyService.rebuild_ontology(db, mode=ontology_mode)
+    existing_tags = db.conn.execute("SELECT COUNT(*) FROM source_tags WHERE tag NOT LIKE '#Meta:%'").fetchone()[0]
+    if imported_count > 0 and existing_tags == 0:
+        DynamicOntologyService.rebuild_ontology(db, mode=ontology_mode)
     ACTIVE_SESSION["bundle_dir"] = bundle_dir
     ACTIVE_SESSION["db"] = db
 
@@ -114,6 +119,71 @@ def update_settings(req: SettingsUpdateRequest):
         DynamicOntologyService.rebuild_ontology(db, mode=mode)
     return {"status": "saved", "rebuilt": rebuild, "graph": GraphBuilderService.build_graph_payload(db)}
 
+
+
+@router.get("/export/sheets-csv")
+def export_google_sheets_csv():
+    """Exports the active library, ontology tags, notes, quotes, and citation stances as a Google Sheets-ready CSV."""
+    bundle_dir, db = require_active_db()
+
+    sources = db.conn.execute("SELECT * FROM sources ORDER BY year DESC, title ASC").fetchall()
+    nlp_by_id = {r["source_id"]: (r["generated_summary"] or "") for r in db.conn.execute("SELECT source_id, generated_summary FROM source_nlp").fetchall()}
+    id_to_key = {s["id"]: (s["cite_key"] or s["id"]) for s in sources}
+
+    tags_by_id: dict[str, list[str]] = {}
+    for tr in db.conn.execute("SELECT source_id, tag FROM source_tags WHERE is_active = 1 ORDER BY tag").fetchall():
+        tags_by_id.setdefault(tr["source_id"], []).append(tr["tag"])
+
+    cites_by_id: dict[str, list[str]] = {}
+    cited_by_id: dict[str, list[str]] = {}
+    stances_by_id: dict[str, list[str]] = {}
+
+    for er in db.conn.execute("SELECT * FROM edges WHERE is_directed_citation = 1").fetchall():
+        src, dst = er["source_from"], er["source_to"]
+        src_k, dst_k = id_to_key.get(src, src), id_to_key.get(dst, dst)
+        cites_by_id.setdefault(src, []).append(dst_k)
+        cited_by_id.setdefault(dst, []).append(src_k)
+        stance = er["manual_stance"] if er["manual_stance"] not in (None, "", "none") else (er["citation_stance"] or "neutral")
+        rat = (er["stance_rationale"] or "").strip()
+        if stance != "neutral" or rat:
+            entry = f"{dst_k} [{stance}]" + (f": {rat}" if rat else "")
+            stances_by_id.setdefault(src, []).append(entry)
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow([
+        "cite_key", "title", "authors", "year", "doi",
+        "citation_count", "local_citations", "pdf_attached",
+        "ontology_tags", "cites", "cited_by", "citation_stances",
+        "abstract", "generated_summary", "notes", "quotes",
+    ])
+
+    for s in sources:
+        sid = s["id"]
+        writer.writerow([
+            s["cite_key"] or "",
+            s["title"] or "",
+            s["authors"] or "",
+            s["year"] or "",
+            s["doi"] or "",
+            s["citation_count"] or 0,
+            len(cited_by_id.get(sid, [])),
+            "Yes" if s["pdf_filename"] else "No",
+            "; ".join(tags_by_id.get(sid, [])),
+            "; ".join(cites_by_id.get(sid, [])),
+            "; ".join(cited_by_id.get(sid, [])),
+            " | ".join(stances_by_id.get(sid, [])),
+            s["abstract"] or "",
+            s["notes"] or "",
+            s["quotes"] or "",
+        ])
+
+    csv_bytes = buf.getvalue().encode("utf-8-sig")
+    return Response(
+        content=csv_bytes,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{bundle_dir.stem}_google_sheets.csv"'},
+    )
 
 @router.get("/export")
 def export_bundle(
@@ -139,8 +209,29 @@ def export_bundle(
         bibliography_filename=bib_filename,
         include_pdfs=include_pdfs,
     )
+    import zipfile, json
+    from services.nlp.claim_provenance import ClaimProvenanceService
+
+    with zipfile.ZipFile(tmp_zip, "a", zipfile.ZIP_DEFLATED) as zf:
+        all_claims = [dict(r) for r in db.conn.execute("SELECT * FROM source_claims ORDER BY source_id, rowid").fetchall()]
+        zf.writestr("catalogued_claims.json", json.dumps(all_claims, indent=2))
+        for sr in db.conn.execute("SELECT id, cite_key, strata_manifest_json FROM sources").fetchall():
+            if sr["strata_manifest_json"] or any(c["source_id"] == sr["id"] for c in all_claims):
+                manifest = ClaimProvenanceService.export_strata_manifest(db, sr["id"])
+                slug = (sr["cite_key"] or sr["id"]).replace(":", "_").replace("/", "_")
+                zf.writestr(f"strata_manifests/{slug}.strata.json", json.dumps(manifest, indent=2))
+
     return FileResponse(
         path=str(tmp_zip),
         filename=f"{bundle_dir.stem}_export.zip",
         media_type="application/zip",
     )
+
+
+
+
+
+
+
+
+

@@ -19,7 +19,8 @@ def slugify_tag(label: str) -> str:
 
 
 def _norm_phrase(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", " ", (text or "").lower()).strip()
+    s = re.sub(r"['’]s\b", "", (text or "").lower())
+    return re.sub(r"[^a-z0-9]+", " ", s).strip()
 
 
 def _uninvert_mesh(term: str) -> str:
@@ -66,7 +67,7 @@ class MeSHMatcher:
         return phrase_map
 
     @classmethod
-    def extract_subjects(cls, title: str, abstract: str, limit: int = 3) -> list[str]:
+    def extract_subjects(cls, title: str, abstract: str, limit: int = 4) -> list[str]:
         phrase_map = cls._ensure_index()
         if not phrase_map:
             return []
@@ -86,8 +87,10 @@ class MeSHMatcher:
                 gram = " ".join(tokens[i : i + span])
                 slug = phrase_map.get(gram)
                 if slug:
-                    weight = (4 if gram in norm_title else 1) + span
+                    in_title = gram in norm_title
+                    weight = (6 if in_title else 2) + span
                     scored_hits[slug] = scored_hits.get(slug, 0) + weight
 
         ranked = sorted(scored_hits.items(), key=lambda kv: (kv[1], len(kv[0])), reverse=True)
-        return [f"#Subject:{slug}" for slug, _ in ranked[:limit]]
+        return [f"#Topic:{slug}" for slug, _ in ranked[:limit]]
+

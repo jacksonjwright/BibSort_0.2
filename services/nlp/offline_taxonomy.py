@@ -38,7 +38,10 @@ class OfflineOpenAlexClassifier:
 
             # 1. NLM MeSH (Life & Health Sciences / Medicine / Neuroscience / Psychology)
             if is_biomedical:
-                for mesh_tag in MeSHMatcher.extract_subjects(title_str, abs_str, limit=3):
+                mesh_tags_set = set()
+            if is_biomedical:
+                for mesh_tag in MeSHMatcher.extract_subjects(title_str, abs_str, limit=6):
+                    mesh_tags_set.add(mesh_tag)
                     if mesh_tag not in assigned:
                         assigned.append(mesh_tag)
 
@@ -79,14 +82,56 @@ class OfflineOpenAlexClassifier:
         with db.conn:
             db.conn.execute("DELETE FROM source_tags WHERE origin = 'cluster'")
 
-        for sid, tags in candidate_tags.items():
-            kept_any = False
-            for tag in tags:
-                if tag.startswith(("#Method:", "#Type:")) or tag_doc_counts.get(tag, 0) >= min_support:
-                    db.set_source_tag(sid, tag, origin="cluster", is_active=True)
-                    kept_any = True
-            if not kept_any and tags:
-                db.set_source_tag(sid, tags[0], origin="cluster", is_active=True)
+        # Iterative niche roll-up (#Axis:Parent:Child -> #Axis:Parent) when count < min_support
+        rolled_by_sid = {sid: list(tags) for sid, tags in candidate_tags.items()}
+        for _ in range(3):
+            counts: dict[str, int] = {}
+            for tags in rolled_by_sid.values():
+                for t in set(tags):
+                    counts[t] = counts.get(t, 0) + 1
+            changed = False
+            for sid, tags in rolled_by_sid.items():
+                next_tags: list[str] = []
+                for t in tags:
+                    parts = t.split(":")
+                    if counts.get(t, 0) >= min_support or len(parts) <= 2:
+                        if t not in next_tags:
+                            next_tags.append(t)
+                    else:
+                        parent = ":".join(parts[:-1])
+                        changed = True
+                        if parent not in next_tags:
+                            next_tags.append(parent)
+                rolled_by_sid[sid] = next_tags
+            if not changed:
+                break
+
+        # Domain-agnostic parent -> child sub-branch nesting (#Topic:Parent:Child when >=65% co-occurrence)
+        topic_docs: dict[str, set[str]] = {}
+        for sid, tags in rolled_by_sid.items():
+            for t in tags:
+                if t.startswith("#Topic:") and t.count(":") == 1:
+                    topic_docs.setdefault(t, set()).add(sid)
+
+        parent_remap: dict[str, str] = {}
+        for c_tag, c_sids in topic_docs.items():
+            best_p, best_r, best_sz = None, 0.0, 0
+            for p_tag, p_sids in topic_docs.items():
+                if p_tag == c_tag or len(p_sids) < 3 or len(p_sids) <= len(c_sids):
+                    continue
+                r = len(c_sids & p_sids) / len(c_sids)
+                if r >= 0.65 and (r > best_r or (r == best_r and len(p_sids) > best_sz)):
+                    best_p, best_r, best_sz = p_tag, r, len(p_sids)
+            if best_p:
+                parent_remap[c_tag] = f"{best_p}:{c_tag.split(':', 1)[1]}"
+
+        for sid, tags in rolled_by_sid.items():
+            for t in tags:
+                db.set_source_tag(sid, parent_remap.get(t, t), origin="cluster", is_active=True)
 
         return True
+
+
+
+
 

@@ -176,3 +176,46 @@ class ProjectDatabase:
     def close(self):
         self.conn.close()
 
+
+
+    def replace_source_claims(self, source_id: str, claims: list[dict], replace_origin: bool = True):
+        now = datetime.now(timezone.utc).isoformat()
+        with self._tx():
+            if replace_origin:
+                self.conn.execute("DELETE FROM source_claims WHERE source_id = ?", (source_id,))
+            for idx, c in enumerate(claims):
+                cid = c.get("id") or f"{source_id}::claim::{idx + 1}"
+                self.conn.execute(
+                    """
+                    INSERT INTO source_claims (
+                        id, source_id, claim_text, metric_label, metric_value,
+                        evidence_quote, workflow_step, verification_status, strata_ref, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(id) DO UPDATE SET
+                        claim_text = excluded.claim_text,
+                        metric_label = excluded.metric_label,
+                        metric_value = excluded.metric_value,
+                        evidence_quote = excluded.evidence_quote,
+                        workflow_step = excluded.workflow_step,
+                        verification_status = excluded.verification_status,
+                        strata_ref = excluded.strata_ref
+                    """,
+                    (
+                        cid, source_id, c.get("claim_text", ""), c.get("metric_label", ""),
+                        c.get("metric_value", ""), c.get("evidence_quote", ""), c.get("workflow_step", ""),
+                        c.get("verification_status", "unverified"), c.get("strata_ref", ""), now,
+                    ),
+                )
+
+    def get_source_claims(self, source_id: str) -> list[dict]:
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT * FROM source_claims WHERE source_id = ? ORDER BY rowid ASC", (source_id,)
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def save_strata_manifest(self, source_id: str, manifest: dict):
+        with self._tx():
+            self.conn.execute(
+                "UPDATE sources SET strata_manifest_json = ? WHERE id = ?", (json.dumps(manifest), source_id)
+            )

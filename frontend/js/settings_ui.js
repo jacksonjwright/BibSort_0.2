@@ -28,111 +28,36 @@
   },
 };
 
-function populateModelDropdown(presetKey, selectedModel = "") {
-  const modelSelect = document.getElementById("settings-llm-model");
-  if (!modelSelect) return;
-  const preset = LLM_PRESETS[presetKey] || LLM_PRESETS.gemini;
-  modelSelect.innerHTML = preset.models
-    .map((m) => `<option value="${m.value}">${m.label}</option>`)
-    .join("");
-  if (selectedModel && preset.models.some((m) => m.value === selectedModel)) {
-    modelSelect.value = selectedModel;
-  }
-}
+function openSettingsModal() { openModal("settings-modal"); }
+function switchSettingsTab() {}
 
-function applyLlmPreset() {
-  const presetKey = document.getElementById("settings-llm-preset")?.value || "gemini";
-  const preset = LLM_PRESETS[presetKey];
-  if (!preset) return;
+const _origPreviewVisual = window.previewVisualAppearance;
+window.previewVisualAppearance = function () {
+  if (typeof _origPreviewVisual === "function") _origPreviewVisual();
+  if (typeof buildFloatingLabels === "function") buildFloatingLabels();
+  if (typeof executeCombinedFilter === "function") executeCombinedFilter();
+};
 
-  document.getElementById("settings-llm-url").value = preset.baseUrl;
-  populateModelDropdown(presetKey);
 
-  const keyRow = document.getElementById("llm-key-row");
-  const keyInput = document.getElementById("settings-llm-key");
-  keyInput.placeholder = preset.placeholderKey;
-
-  if (presetKey === "ollama") {
-    keyInput.value = "ollama";
-    if (keyRow) keyRow.classList.add("hidden");
+window.applyUiSkin = function (skin) {
+  const chosen = ["hifi", "papercraft"].includes(skin) ? skin : "pixel";
+  if (chosen !== "pixel") {
+    document.documentElement.setAttribute("data-ui-skin", chosen);
   } else {
-    if (keyRow) keyRow.classList.remove("hidden");
-    if (keyInput.value === "ollama") keyInput.value = "";
+    document.documentElement.removeAttribute("data-ui-skin");
   }
-}
+  try { localStorage.setItem("bibsort_ui_skin", chosen); } catch (_) {}
+  if (typeof window.applySkinMotifAndNodes === "function") window.applySkinMotifAndNodes(chosen);
+  const sel = document.getElementById("settings-ui-skin");
+  if (sel && sel.value !== chosen) sel.value = chosen;
+};
 
-function openSettingsModal() {
-  const settings = window.graphState?.settings || {};
-  document.getElementById("settings-ontology-mode").value = settings.ontology_mode || "hybrid";
-  document.getElementById("settings-nlp-provider").value = settings.nlp_provider || "llm_bridge";
-  const minEl = document.getElementById("settings-min-cluster-size");
-  if (minEl) minEl.value = settings.min_cluster_size ?? 0;
-  const auditEl = document.getElementById("settings-llm-audit");
-  if (auditEl) auditEl.checked = Boolean(settings.llm_ontology_audit);
+document.addEventListener("DOMContentLoaded", () => {
+  try {
+    const savedSkin = localStorage.getItem("bibsort_ui_skin") || "pixel";
+    window.applyUiSkin(savedSkin);
+  } catch (_) {}
+});
 
-  const savedUrl = settings.llm_base_url || LLM_PRESETS.gemini.baseUrl;
-  let presetKey = "gemini";
-  if (savedUrl.includes("openai.com")) presetKey = "openai";
-  else if (savedUrl.includes("localhost")) presetKey = "ollama";
 
-  document.getElementById("settings-llm-preset").value = presetKey;
-  document.getElementById("settings-llm-url").value = savedUrl;
-  populateModelDropdown(presetKey, settings.llm_model || "");
-
-  const keyRow = document.getElementById("llm-key-row");
-  const keyInput = document.getElementById("settings-llm-key");
-  keyInput.value = settings.llm_api_key || "";
-  if (presetKey === "ollama") {
-    if (keyRow) keyRow.classList.add("hidden");
-  } else {
-    if (keyRow) keyRow.classList.remove("hidden");
-  }
-
-  openModal("settings-modal");
-}
-
-async function saveProjectSettings(andRebuild = false) {
-  const ontologyMode = document.getElementById("settings-ontology-mode").value;
-  const nlpProvider = document.getElementById("settings-nlp-provider").value;
-  const presetKey = document.getElementById("settings-llm-preset")?.value || "gemini";
-  const llmUrl = document.getElementById("settings-llm-url").value.trim() || LLM_PRESETS[presetKey].baseUrl;
-  const llmModel = document.getElementById("settings-llm-model").value;
-  const llmKey = document.getElementById("settings-llm-key").value.trim();
-
-  const grav = parseInt(document.getElementById("physics-gravity").value, 10);
-  const dist = parseInt(document.getElementById("physics-distance").value, 10);
-  const damp = parseInt(document.getElementById("physics-damping").value, 10) / 100;
-
-  const res = await fetch("/api/settings", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      settings: {
-        rebuild: false,
-        ontology_mode: ontologyMode,
-        nlp_provider: nlpProvider,
-        min_cluster_size: Number(document.getElementById("settings-min-cluster-size")?.value || 0),
-        llm_ontology_audit: Boolean(document.getElementById("settings-llm-audit")?.checked),
-        llm_base_url: llmUrl,
-        llm_model: llmModel,
-        llm_api_key: llmKey,
-        physics: {
-          gravitationalConstant: grav,
-          springLength: dist,
-          damping: damp,
-        },
-      },
-    }),
-  });
-  const data = await res.json();
-  if (data.graph) {
-    applyGraphState(data.graph, false);
-    closeModal("settings-modal");
-    if (andRebuild) {
-      await runBatchNLP();
-    } else {
-      showToast("Settings saved.");
-    }
-  }
-}
 

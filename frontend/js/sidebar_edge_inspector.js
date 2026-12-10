@@ -1,4 +1,4 @@
-window.activeInspectedEdgeId = null;
+﻿window.activeInspectedEdgeId = null;
 
 function renderSidebarEdgeView(edgeId) {
   const container = document.getElementById("sidebar-content");
@@ -109,7 +109,15 @@ function renderSidebarEdgeView(edgeId) {
         </div>
       </div>
     </div>
+
+    <div style="margin-top:16px;padding-top:12px;border-top:1px dashed var(--border-dim);">
+      <div class="meta-label" style="margin-bottom:8px;">Catalogued Claims Comparison (Source A vs. Source B)</div>
+      <div id="edge-claims-comparison-host"></div>
+    </div>
   `;
+  if (typeof window.loadAndRenderEdgeClaimsComparison === "function") {
+    window.loadAndRenderEdgeClaimsComparison(srcA.id, srcB.id);
+  }
 }
 
 async function mutateEdgeStanceAndRefreshEdgeView(sourceFrom, sourceTo, manualStance, edgeId) {
@@ -133,3 +141,6 @@ function clearEdgeInspector() {
   if (typeof renderSidebarMetadata === "function") renderSidebarMetadata(null);
   if (typeof executeCombinedFilter === "function") executeCombinedFilter();
 }
+
+
+

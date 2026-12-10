@@ -15,9 +15,9 @@
     weightWidthSlope: 2.0,
     maxWidth: 9.0,
     selectedMinWidth: 2.6,
-    baseOpacity: 0.24,
-    weightOpacitySlope: 0.08,
-    maxOpacity: 0.52,
+    baseOpacity: 0.08,
+    weightOpacitySlope: 0.035,
+    maxOpacity: 0.24,
     dimmedOpacity: 0.05,
     selectedOpacity: 0.56
   },
@@ -50,6 +50,7 @@
     pixelSize: 1
   }
 };
+
 
 
 

@@ -8,14 +8,21 @@
   <link rel="preconnect" href="https://gstatic.com" crossorigin />
   <link href="https://googleapis.com" rel="stylesheet" />
   <script src="/static/js/vis-network.min.js"></script>
-  <link rel="stylesheet" href="/static/css/style.css?v=78" />
-  <link rel="stylesheet" href="/static/css/components.css?v=78" />
+  <link rel="stylesheet" href="/static/css/style.css?v=159" />
+  <link rel="stylesheet" href="/static/css/components.css?v=159" />
+  <link rel="stylesheet" href="/static/css/hifi_skin.css?v=159" />
+  <link rel="stylesheet" href="/static/css/papercraft_skin.css?v=159" />
   <style>
     #dashboard-wrapper { display: flex !important; flex-direction: row !important; width: 100vw !important; height: 100vh !important; overflow: hidden !important; }
     #left-pane { flex: 1 1 auto !important; min-width: 0 !important; height: 100vh !important; display: flex !important; flex-direction: column !important; position: relative !important; }
     #mynetwork { flex: 1 1 auto !important; width: 100% !important; height: 100% !important; min-height: 0 !important; position: relative !important; }
-    #right-sidebar { flex: 0 0 400px !important; width: 400px !important; height: 100vh !important; display: flex !important; flex-direction: column !important; }
-    .check-row input[type="checkbox"] { width: auto !important; flex-shrink: 0; }
+    #right-sidebar { flex: 0 0 500px !important; width: 500px !important; max-width: 34vw !important; height: 100vh !important; display: flex !important; flex-direction: column !important; }
+    .check-row input[type="checkbox"] { width: auto !important; flex-shrink: 0; }      .dual-range-wrap { position: relative; width: 100%; height: 14px; display: flex; align-items: center; }
+    .dual-range-track { position: absolute; left: 0; right: 0; height: 3px; background: var(--border-strong); border-radius: 2px; }
+    .dual-range-fill { position: absolute; height: 3px; background: var(--accent); border-radius: 2px; }
+    .dual-range-wrap input[type="range"] { position: absolute; left: 0; width: 100%; height: 14px; margin: 0; padding: 0; background: transparent; pointer-events: none; -webkit-appearance: none; appearance: none; }
+    .dual-range-wrap input[type="range"]::-webkit-slider-thumb { pointer-events: auto; -webkit-appearance: none; width: 11px; height: 11px; border-radius: 50%; background: var(--accent); border: 1px solid var(--bg-main); cursor: pointer; position: relative; z-index: 3; }
+    .dual-range-wrap input[type="range"]::-moz-range-thumb { pointer-events: auto; width: 11px; height: 11px; border-radius: 50%; background: var(--accent); border: 1px solid var(--bg-main); cursor: pointer; position: relative; z-index: 3; }
   </style>
 </head>
 <body>
@@ -23,25 +30,9 @@
     <div id="left-pane">
       <div id="filter-bar">
         <div class="bar-group">
-          <button class="btn btn-secondary" onclick="openProjectModal()" title="Switch or Create Project">
-            [DIR] <span id="active-project-label">Select Project</span>
-          </button>
+          <button class="btn btn-primary" id="active-project-btn" onclick="openProjectModal()" title="Switch or Create Project" style="width:145px;min-width:145px;max-width:145px;display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;"><span id="active-project-label">Select Project</span></button>
 
-          <div id="ontology-tree-wrapper" style="position:relative;">
-            <button class="btn btn-outline" onclick="toggleOntologyTreePopover(event)">
-              [TREE] <span id="tree-trigger-text">Ontology Tree (All)</span> v
-            </button>
-            <div id="ontology-tree-popover" class="tree-popover hidden">
-              <div class="tree-popover-header">
-                <span>Ontology Branches</span>
-                <div style="display:flex;gap:8px;align-items:center;">
-                  <button class="btn-link" id="btn-tree-sort" onclick="toggleOntologyTreeSort(event)">Sort: A-Z</button>
-                  <button class="btn-link" onclick="clearOntologyTreeSelection(event)">Clear All</button>
-                </div>
-              </div>
-              <div id="ontology-tree-body"></div>
-            </div>
-          </div>
+          <button class="btn btn-outline" onclick="openOntologyModal()" title="Configure &amp; Run 4-Axis Ontology Pipeline">[ONTOLOGY]</button>
         </div>
 
         <div class="bar-group bar-divider">
@@ -68,15 +59,26 @@
             <div class="slider-meta"><span>Dampen</span><span id="val-damping">0.55</span></div>
             <input type="range" id="physics-damping" min="10" max="100" value="55" step="5" oninput="adjustNetworkPhysicsRuntime()" />
           </div>
+          <div class="slider-cell" id="timeline-hud" style="min-width:130px;">
+            <div class="slider-meta"><span>Years</span><span id="timeline-year-label" style="cursor:pointer;white-space:nowrap;" onclick="resetTimelineFilter()" title="Click to reset full year range">1990—2026</span></div>
+            <div class="dual-range-wrap">
+              <div class="dual-range-track"></div>
+              <div class="dual-range-fill" id="timeline-range-fill"></div>
+              <input type="range" id="timeline-min-slider" min="1990" max="2026" value="1990" oninput="onTimelineRangeInput('min')" />
+              <input type="range" id="timeline-max-slider" min="1990" max="2026" value="2026" oninput="onTimelineRangeInput('max')" />
+            </div>
+          </div>
+          <button type="button" class="btn btn-sm btn-outline" id="timeline-play-btn" onclick="toggleTimelinePlay()" title="Play chronological evolution inside selected year range" style="padding:3px 7px;white-space:nowrap;">▶ Play</button>
         </div>
+
 
         <div class="bar-group bar-divider">
           <button class="btn btn-outline" onclick="openSettingsModal()" title="Display Themes, Stance Layers & GenAI Configuration">[SETTINGS]</button>
-          <button class="btn btn-outline" id="btn-undo" onclick="performUndo()" title="Undo last edit (Ctrl+Z)" disabled>[UNDO]</button>
-          <button class="btn btn-outline" id="btn-redo" onclick="performRedo()" title="Redo last edit (Ctrl+Y)" disabled>[REDO]</button>
-          <button class="btn btn-info" id="btn-enrich" onclick="runOnlineEnrichment()">[SYNC]</button>
-          <button class="btn btn-purple" id="btn-nlp" onclick="runBatchNLP()">[GENAI]</button>
-          <button class="btn btn-success" onclick="openExportModal()">[SAVE]</button>
+          <button class="btn btn-outline" id="btn-undo" onclick="performUndo()" title="Undo last edit (Ctrl+Z)" disabled>Undo</button>
+          <button class="btn btn-outline" id="btn-redo" onclick="performRedo()" title="Redo last edit (Ctrl+Y)" disabled>Redo</button>
+                    <button class="btn btn-outline" id="btn-batch-pdfs" onclick="triggerBatchPdfPicker()" title="Batch upload multiple PDFs to auto-match &amp; extract in-text citations">+ PDFs</button>
+          <input type="file" id="batch-pdf-input" accept=".pdf" multiple class="hidden" onchange="uploadPdfBatchFiles(this.files)" />
+          <button class="btn btn-primary" onclick="openExportModal()">[SAVE]</button>
         </div>
       </div>
 
@@ -85,19 +87,26 @@
       <div id="status-toast" class="hidden"></div>
     </div>
 
-    <aside id="right-sidebar">
-      <div class="sidebar-header">
-        <div>
-          <h3>[INSPECTOR]</h3>
-          <p>Select a node to inspect metadata &amp; stances.</p>
+    <aside id="right-sidebar" style="display:flex;flex-direction:column;overflow:hidden;">
+      <div id="sidebar-tree-dock" style="flex:0 0 42%;min-height:80px;max-height:85%;display:flex;flex-direction:column;background:var(--bg-panel);">
+        <div id="sidebar-tree-header" class="tree-popover-header" style="flex:0 0 auto;display:flex;justify-content:space-between;align-items:center;padding:0 10px;box-sizing:border-box;">
+          <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+            <span style="font-weight:700;">Ontology Tree</span>
+            <span id="tree-trigger-text" class="muted" style="font-size:10.5px;">0/0</span>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-shrink:0;">
+            <button class="btn-link" id="btn-tree-sort" onclick="toggleOntologyTreeSort(event)">Sort: A-Z</button>
+            <button class="btn-link" onclick="clearOntologyTreeSelection(event)">Clear</button>
+          </div>
         </div>
-        <label class="btn btn-sm btn-outline" title="Ingest new PDF into project">
-          [+PDF]
-          <input type="file" accept=".pdf" hidden onchange="uploadNewPdfSource(this.files[0])" />
-        </label>
+        <div id="ontology-tree-body" style="flex:1 1 auto;min-height:0;overflow-y:auto;padding:6px 8px;"></div>
       </div>
-      <div id="sidebar-content">
-        <div class="empty-state">Select a node on the canvas to inspect records and edge stances.</div>
+      <div id="sidebar-split-handle" title="Drag up or down to resize Ontology Tree"
+           style="flex:0 0 6px;cursor:row-resize;background:var(--bg-elevated);border-top:1px solid var(--border-hard);border-bottom:1px solid var(--border-hard);display:flex;align-items:center;justify-content:center;user-select:none;">
+        <span style="width:28px;height:2px;background:var(--border-hard);display:block;opacity:0.75;"></span>
+      </div>
+      <div id="sidebar-content" style="flex:1 1 auto;min-height:80px;overflow-y:auto;">
+        <div class="empty-state">Select a branch above or click a node/edge on the canvas to inspect records.</div>
       </div>
     </aside>
   </div>
@@ -106,7 +115,7 @@
   <div id="project-modal" class="modal-backdrop">
     <div class="modal-card">
       <div class="modal-header">
-        <h3>[DIR] BibSort Projects</h3>
+        <h3>BibSort Projects</h3>
         <button class="close-btn" onclick="closeModal('project-modal')">[X]</button>
       </div>
       <div class="modal-body two-col">
@@ -145,22 +154,15 @@
         <h3>[SETTINGS] Display, Layers &amp; Configure</h3>
         <button class="close-btn" onclick="closeModal('settings-modal')">[X]</button>
       </div>
-
-      <div style="display:flex;border-bottom:1.5px solid var(--border-hard);background:var(--bg-input);">
-        <button type="button" id="tab-btn-display" class="btn"
-                style="flex:1;border:none;border-right:1px solid var(--border-dim);background:var(--accent);color:var(--accent-contrast);"
-                onclick="switchSettingsTab('display')">
-          [DISPLAY &amp; LAYERS]
-        </button>
-        <button type="button" id="tab-btn-configure" class="btn"
-                style="flex:1;border:none;background:transparent;color:var(--text-main);"
-                onclick="switchSettingsTab('configure')">
-          [CONFIGURE]
-        </button>
-      </div>
-
       <!-- TAB 1: Appearance, Theme Dropdown & Stance Layers -->
       <div id="settings-tab-display" class="modal-body">
+        <label class="field-label">Interface Style</label>
+        <select id="settings-ui-skin" onchange="applyUiSkin(this.value)">
+          <option value="pixel">8-Bit Retro Terminal (Default)</option>
+          <option value="papercraft">Clean Papercraft (Archival Cardstock)</option>
+          <option value="hifi">Clean High-Fidelity (Smooth Modern)</option>
+        </select>
+
         <label class="field-label">Visual Theme</label>
                 <select id="settings-ui-theme" onchange="previewVisualAppearance()">
           <option value="hm-10">HM 10 // Nanga Parbat (Night)</option>
@@ -234,53 +236,68 @@
         </div>
       </div>
 
-      <!-- TAB 2: Configure (Ontology & GenAI Engine) -->
-      <div id="settings-tab-configure" class="modal-body hidden">
-        <label class="field-label">Ontology Derivation Mode</label>
-        <select id="settings-ontology-mode">
-          <option value="hybrid">Hybrid (GenAI 4-Axis + External Taxonomy)</option>
-          <option value="clustering">GenAI 4-Axis Ontology Only</option>
-          <option value="taxonomy">External Taxonomies Only</option>
-        </select>
+          </div>
+  </div>
 
-        <label class="field-label">Synthesis &amp; Ontology Engine</label>
-        <select id="settings-nlp-provider">
-          <option value="llm_bridge" selected>GenAI LLM Bridge (Gemini / OpenAI / Ollama)</option>
-          <option value="local_lite">Offline Extractive Fallback (No LLM)</option>
-        </select>
+  <div id="ontology-modal" class="modal-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3>[ONTOLOGY] 4-Axis Pipeline Circuit</h3>
+        <button class="close-btn" onclick="closeModal('ontology-modal')">[X]</button>
+      </div>
+      <div class="modal-body">
+        <label class="field-label" style="margin-bottom:6px;">Signal Modules (Click to Toggle ON / OFF)</label>
+        <div id="ontology-circuit-host"></div>
 
-        <label class="field-label">Min Papers per Ontology Group (0 = Auto Scale)</label>
-        <input type="number" id="settings-min-cluster-size" min="0" max="100" value="0" placeholder="0 (Auto-scale by dataset size)" />
-
-        <div style="margin-top:10px;margin-bottom:6px;">
-          <label class="check-row" style="margin:0;">
-            <input type="checkbox" id="settings-llm-audit" />
-            <span>Enable LLM Ontology Consistency Audit (Prune &amp; Merge Groups)</span>
-          </label>
+        <div style="display:grid;grid-template-columns:1.3fr 0.7fr;gap:8px;">
+          <div>
+            <label class="field-label">Execution Behavior</label>
+            <select id="ont-exec-mode" onchange="renderPipelineCircuit()">
+              <option value="rebuild" selected>Wipe &amp; Rebuild Auto-Tags</option>
+              <option value="modify">Modify / Enrich Existing Tree</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label">Min Papers / Group</label>
+            <input type="number" id="ont-min-cluster-size" min="0" max="100" value="0" placeholder="0 = Auto" />
+          </div>
         </div>
 
-        <label class="field-label">GenAI Provider</label>
-        <select id="settings-llm-preset" onchange="applyLlmPreset()">
-          <option value="gemini" selected>Google Gemini</option>
-          <option value="openai">OpenAI</option>
-          <option value="ollama">Local Ollama (Offline)</option>
-        </select>
-
-        <label class="field-label">Model</label>
-        <select id="settings-llm-model">
-          <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (Fast &amp; Free Tier)</option>
-        </select>
-
-        <input type="hidden" id="settings-llm-url" value="https://googleapis.com" />
-
-        <div id="llm-key-row">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;">
+          <div>
+            <label class="field-label">GenAI Provider</label>
+            <select id="ont-llm-preset" onchange="onOntologyPresetChange()">
+              <option value="gemini" selected>Google Gemini</option>
+              <option value="openai">OpenAI</option>
+              <option value="ollama">Local Ollama (Offline)</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label">Model</label>
+            <select id="ont-llm-model"><option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite</option></select>
+          </div>
+        </div>
+        <input type="hidden" id="ont-llm-url" value="https://googleapis.com" />
+        <div id="ont-key-row">
           <label class="field-label">API Key</label>
-          <input type="password" id="settings-llm-key" placeholder="Paste your API key..." />
+          <input type="password" id="ont-llm-key" oninput="renderPipelineCircuit()" placeholder="Paste your API key..." />
         </div>
 
-        <div style="display:flex;gap:8px;margin-top:14px;">
-          <button class="btn btn-secondary" style="flex:1;" onclick="saveProjectSettings(false)">Save</button>
-          <button class="btn btn-primary" style="flex:1;" onclick="saveProjectSettings(true)">Save &amp; Rebuild</button>
+        <div style="display:flex;gap:8px;margin-top:14px;align-items:center;position:relative;">
+          <button type="button" id="btn-run-ontology-pipeline" class="btn btn-primary" style="flex:1.4;margin:0;height:36px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;" onclick="executeUnifiedPipeline()">Run</button>
+          <div style="position:relative;flex:0.8;height:36px;">
+            <button type="button" class="btn btn-outline" style="width:100%;margin:0;border-color:#ef4444;color:#ef4444;height:36px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;" onclick="togglePurgePopover(event)">Clear ▾</button>
+            <div id="ont-purge-popover" class="hidden" onclick="event.stopPropagation()"
+                 style="position:absolute;right:0;bottom:calc(100% + 6px);width:248px;background:var(--bg-panel);border:2px solid var(--border-hard);box-shadow:var(--shadow-pixel);padding:10px;z-index:80;font-size:11px;">
+              <div style="font-weight:700;font-size:10px;text-transform:uppercase;color:var(--text-bright);margin-bottom:6px;border-bottom:1px solid var(--border-dim);padding-bottom:4px;">Select Layers to Clear</div>
+              <label class="check-row" style="margin:4px 0;"><input type="checkbox" id="purge-chk-auto" checked /> <span>Auto-Generated Tags</span></label>
+              <label class="check-row" style="margin:4px 0;"><input type="checkbox" id="purge-chk-custom" /> <span>Custom / Manual Tags</span></label>
+              <label class="check-row" style="margin:4px 0;"><input type="checkbox" id="purge-chk-citations" /> <span>Online Citations &amp; Counts</span></label>
+              <label class="check-row" style="margin:4px 0;"><input type="checkbox" id="purge-chk-genai" /> <span>GenAI Summaries &amp; Stances</span></label>
+              <label class="check-row" style="margin:4px 0;"><input type="checkbox" id="purge-chk-claims" /> <span>Claims &amp; Workflows</span></label>
+              <button type="button" class="btn btn-sm full-width" style="margin-top:8px;background:#ef4444;color:#fff;border:none;" onclick="executePipelinePurge()">Clear Selected</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -297,6 +314,7 @@
         <div style="padding-bottom:12px;margin-bottom:12px;border-bottom:1px dashed var(--border-dim);">
           <p class="muted" style="margin-bottom:8px;">Save your current graph, tags, and PDFs to <code>./BibSort_Projects</code> inside the project tree:</p>
           <button class="btn btn-primary full-width" onclick="saveProjectLocally()">[SAVE] Save Project Data Locally</button>
+          <a class="btn btn-outline full-width" href="/api/export/sheets-csv" style="display:block;text-align:center;margin-top:8px;text-decoration:none;">[CSV] Download Spreadsheet for Google Sheets (.csv)</a>
         </div>
 
         <p class="muted">Or download a portable <code>.zip</code> bundle:</p>
@@ -334,27 +352,118 @@
     </div>
   </div>
 
-  <script src="/static/js/visual_config.js?v=78"></script>
-  <script src="/static/js/theme_palettes.js?v=78"></script>
-  <script src="/static/js/theme_ui.js?v=78"></script>
-  <script src="/static/js/tree_filter.js?v=78"></script>
-  <script src="/static/js/labels.js?v=78"></script>
-  <script src="/static/js/edge_styling.js?v=78"></script>
-  <script src="/static/js/filter.js?v=78"></script>
-  <script src="/static/js/sidebar.js?v=78"></script>
-  <script src="/static/js/sidebar_tag_picker.js?v=78"></script>
-  <script src="/static/js/sidebar_cluster_inspector.js?v=78"></script>
-  <script src="/static/js/sidebar_edge_inspector.js?v=78"></script>
-  <script src="/static/js/screen_dither.js?v=78"></script>
-  <script src="/static/js/dither_fx.js?v=78"></script>
-  <script src="/static/js/network_runtime.js?v=78"></script>
-  <script src="/static/js/history_ui.js?v=78"></script>
-  <script src="/static/js/graph.js?v=78"></script>
-  <script src="/static/js/projects_ui.js?v=78"></script>
-  <script src="/static/js/settings_ui.js?v=78"></script>
-  <script src="/static/js/actions.js?v=78"></script>
+  <script src="/static/js/visual_config.js?v=159"></script>
+  <script src="/static/js/theme_palettes.js?v=159"></script>
+  <script src="/static/js/theme_ui.js?v=159"></script>
+  <script src="/static/js/tree_filter.js?v=159"></script>
+  <script src="/static/js/labels.js?v=159"></script>
+  <script src="/static/js/edge_styling.js?v=159"></script>
+  <script src="/static/js/filter.js?v=159"></script>
+  <script src="/static/js/sidebar.js?v=159"></script>
+  <script src="/static/js/sidebar_provenance.js?v=159"></script>
+  <script src="/static/js/sidebar_nav_history.js?v=159"></script>
+  <script src="/static/js/sidebar_tag_picker.js?v=159"></script>
+  <script src="/static/js/sidebar_cluster_inspector.js?v=159"></script>
+  <script src="/static/js/sidebar_edge_inspector.js?v=159"></script>
+  <script src="/static/js/screen_dither.js?v=159"></script>
+  <script src="/static/js/dither_fx.js?v=159"></script>
+  <script src="/static/js/network_runtime.js?v=159"></script>
+  <script src="/static/js/history_ui.js?v=159"></script>
+  <script src="/static/js/graph.js?v=159"></script>
+  <script src="/static/js/projects_ui.js?v=159"></script>
+  <script src="/static/js/pipeline_circuit.js?v=159"></script>
+  <script src="/static/js/skin_morph.js?v=159"></script>
+  <script src="/static/js/settings_ui.js?v=159"></script>
+  <script src="/static/js/pdf_drop.js?v=159"></script>
+  <script src="/static/js/sidebar_resizer.js?v=159"></script>
+  <script src="/static/js/timeline.js?v=159"></script>
+  <script src="/static/js/actions.js?v=159"></script>
 </body>
 </html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

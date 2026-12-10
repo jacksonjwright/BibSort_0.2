@@ -1,0 +1,170 @@
+﻿/* Clean Papercraft Skin — Archival Editorial & Provenance Sheet (inherits all 12 color themes) */
+html[data-ui-skin="papercraft"] {
+  --font-serif-editorial: "Georgia", "Times New Roman", serif;
+  --font-sans-clean: "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono-spec: "JetBrains Mono", "Consolas", monospace;
+  --paper-hairline: color-mix(in srgb, var(--border-hard) 48%, transparent);
+  --paper-soft-fill: color-mix(in srgb, var(--bg-elevated) 65%, var(--bg-panel));
+  --paper-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+html[data-ui-skin="papercraft"] * {
+  border-radius: 3px !important;
+  clip-path: none !important;
+}
+
+html[data-ui-skin="papercraft"] body,
+html[data-ui-skin="papercraft"] button,
+html[data-ui-skin="papercraft"] input,
+html[data-ui-skin="papercraft"] select,
+html[data-ui-skin="papercraft"] #filter-bar,
+html[data-ui-skin="papercraft"] .modal-card,
+html[data-ui-skin="papercraft"] .tree-popover {
+  font-family: var(--font-sans-clean) !important;
+}
+
+/* Editorial serif headings & paper titles */
+html[data-ui-skin="papercraft"] .sidebar-header h3,
+html[data-ui-skin="papercraft"] .modal-header h3,
+html[data-ui-skin="papercraft"] #sidebar-content h4 {
+  font-family: var(--font-serif-editorial) !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.01em !important;
+  text-transform: none !important;
+}
+
+/* Clean matte paper canvas & panels (zero heavy shadows or grunge) */
+html[data-ui-skin="papercraft"] #mynetwork,
+html[data-ui-skin="papercraft"] #left-pane {
+  background: var(--bg-main) !important;
+}
+
+html[data-ui-skin="papercraft"] #filter-bar {
+  background: var(--bg-panel) !important;
+  border-bottom: 1px solid var(--paper-hairline) !important;
+  box-shadow: none !important;
+  padding: 6px 12px !important;
+}
+
+html[data-ui-skin="papercraft"] #right-sidebar {
+  background: var(--bg-panel) !important;
+  border-left: 1px solid var(--paper-hairline) !important;
+  box-shadow: none !important;
+}
+
+html[data-ui-skin="papercraft"] .sidebar-header,
+html[data-ui-skin="papercraft"] .modal-header,
+html[data-ui-skin="papercraft"] .tree-popover-header {
+  background: var(--paper-soft-fill) !important;
+  border-bottom: 1px solid var(--paper-hairline) !important;
+  box-shadow: none !important;
+  text-transform: none !important;
+  font-weight: 600 !important;
+}
+
+/* Flat crisp archival buttons (no 3D bevels, no pill capsules) */
+html[data-ui-skin="papercraft"] .btn {
+  border-radius: 3px !important;
+  text-transform: none !important;
+  font-weight: 500 !important;
+  font-size: 12px !important;
+  letter-spacing: 0 !important;
+  padding: 4px 10px !important;
+  border: 1px solid var(--paper-hairline) !important;
+  background: var(--bg-elevated) !important;
+  color: var(--text-bright) !important;
+  box-shadow: var(--paper-card-shadow) !important;
+  transform: none !important;
+  transition: background-color 0.12s ease, border-color 0.12s ease !important;
+}
+
+html[data-ui-skin="papercraft"] .btn:hover {
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg-elevated)) !important;
+  border-color: var(--accent) !important;
+  color: var(--text-bright) !important;
+  transform: none !important;
+}
+
+html[data-ui-skin="papercraft"] .btn-primary {
+  background: var(--accent) !important;
+  color: var(--accent-contrast) !important;
+  border-color: var(--accent) !important;
+  font-weight: 600 !important;
+}
+
+html[data-ui-skin="papercraft"] .close-btn {
+  border-radius: 3px !important;
+  width: auto !important;
+  height: auto !important;
+  padding: 2px 7px !important;
+  font-size: 11px !important;
+}
+
+/* Crisp hairline inputs & dropdowns */
+html[data-ui-skin="papercraft"] select,
+html[data-ui-skin="papercraft"] input[type="text"],
+html[data-ui-skin="papercraft"] input[type="password"],
+html[data-ui-skin="papercraft"] input[type="number"],
+html[data-ui-skin="papercraft"] textarea {
+  border-radius: 3px !important;
+  border: 1px solid var(--paper-hairline) !important;
+  background: var(--bg-input) !important;
+  box-shadow: none !important;
+}
+
+/* Provenance tree & file-box cards (matching reference right-hand tree cards) */
+html[data-ui-skin="papercraft"] .edge-stance-card,
+html[data-ui-skin="papercraft"] .summary-box,
+html[data-ui-skin="papercraft"] .suggestion-item {
+  border-radius: 2px !important;
+  border: 1px solid var(--paper-hairline) !important;
+  border-left: 3px solid color-mix(in srgb, var(--accent) 75%, var(--border-hard)) !important;
+  background: var(--bg-elevated) !important;
+  box-shadow: var(--paper-card-shadow) !important;
+  padding: 8px 10px !important;
+  transform: none !important;
+}
+
+html[data-ui-skin="papercraft"] .edge-stance-card:hover {
+  border-color: var(--accent) !important;
+  transform: none !important;
+}
+
+/* Crisp monospace provenance badges / tag chips (like `made`, `given`, `figure | table`) */
+html[data-ui-skin="papercraft"] .tag-pill {
+  border-radius: 2px !important;
+  font-family: var(--font-mono-spec) !important;
+  font-size: 11px !important;
+  border: 1px solid var(--paper-hairline) !important;
+  border-left-width: 3px !important;
+  box-shadow: none !important;
+  padding: 2px 7px !important;
+}
+
+/* Crisp modal & popover frames */
+html[data-ui-skin="papercraft"] .modal-card,
+html[data-ui-skin="papercraft"] .tree-popover,
+html[data-ui-skin="papercraft"] #ont-purge-popover {
+  border-radius: 4px !important;
+  border: 1px solid color-mix(in srgb, var(--border-hard) 70%, transparent) !important;
+  background: var(--bg-panel) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22) !important;
+}
+
+/* Editorial serif reading typography inside summaries & abstracts */
+html[data-ui-skin="papercraft"] #sidebar-content .summary-box,
+html[data-ui-skin="papercraft"] #sidebar-content p {
+  font-family: var(--font-serif-editorial) !important;
+  line-height: 1.55 !important;
+}
+
+html[data-ui-skin="papercraft"] .floating-cluster-label {
+  font-family: var(--font-sans-clean) !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.02em !important;
+  text-shadow: none !important;
+}
+
+html[data-ui-skin="papercraft"] .tag-pill[style*="width:100%"] { font-family: var(--font-sans-clean) !important; font-size: 12px !important; padding: 5px 8px !important; }
+
+html[data-ui-skin="papercraft"] #active-project-btn { width: 145px !important; min-width: 145px !important; max-width: 145px !important; display: inline-block !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; }

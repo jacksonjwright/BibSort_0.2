@@ -60,6 +60,8 @@ class DynamicOntologyService:
                 if raw.startswith("@book") or "ty  - book" in raw:
                     db.set_source_tag(s["id"], "#Medium:Book", origin="imported", is_active=True)
 
+            with db.conn:
+                db.conn.execute("DELETE FROM source_tags WHERE origin IN ('cluster', 'taxonomy')")
             used_openalex_offline = OfflineOpenAlexClassifier.classify_corpus(db)
             if not used_openalex_offline:
                 CorpusSubjectExtractor.extract_corpus_subjects(db)
@@ -201,6 +203,8 @@ class DynamicOntologyService:
             return "_&_".join(parts) if parts else f"Cluster_{fallback_idx}"
         except Exception:
             return f"Cluster_{fallback_idx}"
+
+
 
 
 

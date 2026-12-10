@@ -1,4 +1,15 @@
-﻿function escapeHtml(str) {
+﻿window.selectNodeFromSidebar = function (targetId) {
+  if (!targetId) return;
+  window.activeSelectedNode = targetId;
+  window.activeInspectedTag = null;
+  window.activeInspectedEdgeId = null;
+  if (window.network && typeof window.network.selectNodes === "function") {
+    window.network.selectNodes([targetId]);
+  }
+  if (typeof renderSidebarMetadata === "function") renderSidebarMetadata(targetId);
+  if (typeof executeCombinedFilter === "function") executeCombinedFilter();
+};
+function escapeHtml(str) {
   return String(str || "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -65,25 +76,41 @@ function renderSidebarMetadata(nodeId) {
     (e) => !e.is_anchor_edge && (e.from === nodeId || e.to === nodeId)
   );
 
-  const edgeCardsHtml = connectedEdges.length === 0
+  const sortedEdges = [...connectedEdges].sort((a, b) => {
+    const rank = (e) => {
+      if (e.is_directed_citation && e.from === nodeId) return 0;
+      if (e.is_directed_citation && e.to === nodeId) return 1;
+      return 2;
+    };
+    const rDiff = rank(a) - rank(b);
+    if (rDiff !== 0) return rDiff;
+    return Number(b.weight || 0) - Number(a.weight || 0);
+  });
+
+  const edgeCardsHtml = sortedEdges.length === 0
     ? `<p class="muted">No connected papers above the current shared-tag or citation threshold.</p>`
-    : connectedEdges.map((edge) => {
+    : sortedEdges.map((edge) => {
         const peerId = edge.from === nodeId ? edge.to : edge.from;
         const peerMeta = window.graphState.metadata?.[peerId];
-        const peerTitle = peerMeta ? `${peerMeta.authors.split(";")[0].split(",")[0]} (${peerMeta.year || "N/A"})   ${peerMeta.title}` : peerId;
+        const peerTitle = peerMeta ? `${peerMeta.authors.split(";")[0].split(",")[0]} (${peerMeta.year || "N/A"}) — ${peerMeta.title}` : peerId;
         const resolved = resolveEdgeStance(edge);
-        const dirBadge = edge.is_directed_citation
-          ? (edge.from === nodeId ? "Cites ->" : "<- Cited by")
-          : "Shared Domain";
+        const isCiting = Boolean(edge.is_directed_citation) && edge.from === nodeId;
+        const isCitedBy = Boolean(edge.is_directed_citation) && edge.to === nodeId;
+        const dirBadge = isCiting ? "Cites ->" : (isCitedBy ? "<- Cited by" : "Shared Domain");
+        const cardTint = isCiting
+          ? "background:color-mix(in srgb, var(--bg-panel) 84%, var(--accent) 16%);border-left:3px solid var(--accent);"
+          : (isCitedBy
+              ? "background:color-mix(in srgb, var(--bg-panel) 85%, var(--text-bright) 15%);border-left:3px solid var(--text-bright);"
+              : "");
 
         return `
-          <div class="edge-stance-card" style="cursor:pointer;" title="Click to inspect connection & shared ontologies"
-               onclick="if(typeof renderSidebarEdgeView==='function') renderSidebarEdgeView('${escapeHtml(edge.id)}')">
-            <div class="edge-stance-header">
-              <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-bright);" title="${escapeHtml(peerTitle)}">
-                <span class="muted">[${dirBadge}]</span> ${escapeHtml(peerTitle)}
+          <div class="edge-stance-card" style="cursor:pointer;${cardTint}" title="Click to open connected paper"
+               onclick="selectNodeFromSidebar('${escapeHtml(peerId)}')">
+            <div class="edge-stance-header" style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;width:100%;font-weight:400;">
+              <span style="flex:1 1 auto;min-width:0;white-space:normal;word-break:break-word;line-height:1.35;font-weight:400;text-decoration:none;color:var(--text-bright);">
+                <span class="muted" style="font-size:10.5px;">[${dirBadge}]</span> ${escapeHtml(peerTitle)}
               </span>
-              <select onclick="event.stopPropagation()" data-from="${escapeHtml(edge.from)}" data-to="${escapeHtml(edge.to)}" onchange="mutateEdgeStance(this.dataset.from, this.dataset.to, this.value)" style="padding:2px 6px;font-size:11px;">
+              <select onclick="event.stopPropagation()" data-from="${escapeHtml(edge.from)}" data-to="${escapeHtml(edge.to)}" onchange="mutateEdgeStance(this.dataset.from, this.dataset.to, this.value)" style="flex:0 0 auto;width:auto;padding:2px 5px;font-size:11px;">
                 <option value="none" ${edge.manual_stance === "none" ? "selected" : ""}>Auto (${resolved.stance})</option>
                 <option value="favorable" ${edge.manual_stance === "favorable" ? "selected" : ""}>Favorable</option>
                 <option value="mixed" ${edge.manual_stance === "mixed" ? "selected" : ""}>Mixed</option>
@@ -103,6 +130,7 @@ function renderSidebarMetadata(nodeId) {
       <span style="background:var(--accent);color:var(--accent-contrast);font-weight:700;padding:2px 8px;font-size:11px;">
         RECORD #${data.row_index}
       </span>
+      <button type="button" id="sidebar-claims-jump-badge" class="btn btn-sm btn-outline" style="padding:1px 7px;font-size:10.5px;" onclick="document.getElementById('sidebar-claims-provenance-host')?.scrollIntoView({behavior:'smooth'})">Claims (0)</button>
       <div style="display:flex;align-items:center;gap:6px;">
         <button class="btn btn-sm btn-outline" data-node="${escapeHtml(nodeId)}" onclick="synthesizeSingleSource(this.dataset.node)" title="Generate GenAI synthesis from PDF or open-access text">[+] Synthesize</button>
         ${pdfHtml}
@@ -145,10 +173,31 @@ function renderSidebarMetadata(nodeId) {
     </div>
 
     <div style="margin-top:18px;padding-top:12px;border-top:1px dashed var(--border-dim);">
+      <div style="margin-top:18px;padding-top:12px;border-top:1px dashed var(--border-dim);">
+      <div class="meta-label" style="margin-bottom:8px;">Catalogued Claims &amp; Workflow Provenance</div>
+      <div id="sidebar-claims-provenance-host"></div>
+    </div>
+
+    <div style="margin-top:18px;padding-top:12px;border-top:1px dashed var(--border-dim);">
       <div class="meta-label" style="margin-bottom:8px;">Connected Literature &amp; Epistemic Stance</div>
       ${edgeCardsHtml}
     </div>
   `;
+  if (typeof window.loadAndRenderSourceProvenance === "function") {
+    window.loadAndRenderSourceProvenance(nodeId);
+  }
 }
+
+
+
+
+
+
+
+
+
+
+
+
 
 

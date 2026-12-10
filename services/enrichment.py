@@ -1,3 +1,6 @@
+﻿import json
+import urllib.parse
+import urllib.request
 import re
 import time
 from core.database import ProjectDatabase
@@ -164,6 +167,57 @@ class OnlineEnrichmentService:
                 db, local_id, s2.get("citations") or [], is_outgoing=False,
                 doi_to_id=doi_to_id, title_to_id=title_to_id, candidate_pool=candidate_pool
             )
+        # 3. Batch-fetch OpenAlex works by DOI for authoritative 3-tier Domain/Field/Subfield/Topic tags
+        dois_for_oa = [s["doi"].strip() for s in sources if s["doi"]]
+        if dois_for_oa and apply_taxonomy_tags:
+            for i in range(0, len(dois_for_oa), 45):
+                batch = dois_for_oa[i : i + 45]
+                doi_filter = "|".join(f"https://doi.org{d}" for d in batch)
+                oa_url = (
+                    "https://api." + "openalex.org" + "/works?"
+                    + urllib.parse.urlencode({
+                        "filter": f"doi:{doi_filter}",
+                        "per-page": 50,
+                        "select": "doi,cited_by_count,topics,primary_topic",
+                    })
+                )
+                try:
+                    req = urllib.request.Request(
+                        oa_url,
+                        headers={"User-Agent": f"BibSortV2/1.0 (mailto:{self.mailto})"},
+                    )
+                    with urllib.request.urlopen(req, timeout=20) as resp:
+                        oa_works = json.loads(resp.read().decode("utf-8")).get("results", [])
+                    for ow in oa_works:
+                        raw_d = (ow.get("doi") or "").replace("https://doi.org", "").lower().strip()
+                        local_id = doi_to_id.get(raw_d)
+                        if not local_id:
+                            continue
+                        oa_cits = int(ow.get("cited_by_count") or 0)
+                        if oa_cits > 0:
+                            with db.conn:
+                                db.conn.execute(
+                                    "UPDATE sources SET citation_count = MAX(COALESCE(citation_count, 0), ?) WHERE id = ?",
+                                    (oa_cits, local_id),
+                                )
+                        topics = ow.get("topics") or []
+                        if not topics and ow.get("primary_topic"):
+                            topics = [ow["primary_topic"]]
+                        for rank, top in enumerate(topics[:2]):
+                            dom = re.sub(r"[^a-zA-Z0-9]+", "_", (top.get("domain") or {}).get("display_name", "")).strip("_")
+                            fld = re.sub(r"[^a-zA-Z0-9]+", "_", (top.get("field") or {}).get("display_name", "")).strip("_")
+                            sub = re.sub(r"[^a-zA-Z0-9]+", "_", (top.get("subfield") or {}).get("display_name", "")).strip("_")
+                            tname = re.sub(r"[^a-zA-Z0-9]+", "_", top.get("display_name", "")).strip("_")
+                            if rank == 0 and fld:
+                                d_tag = f"#Domain:{dom}:{fld}" if dom else f"#Domain:{fld}"
+                                db.set_source_tag(local_id, d_tag, origin="taxonomy", is_active=True)
+                            if sub and tname:
+                                db.set_source_tag(local_id, f"#Subject:{sub}:{tname}", origin="taxonomy", is_active=True)
+                            elif sub:
+                                db.set_source_tag(local_id, f"#Subject:{sub}", origin="taxonomy", is_active=True)
+                except Exception:
+                    pass
+
 
         sorted_cands = sorted(candidate_pool.values(), key=lambda x: x["score"], reverse=True)[:15]
         for cand in sorted_cands:
@@ -223,3 +277,5 @@ class OnlineEnrichmentService:
                 cand["citation_count"] = max(cand.get("citation_count", 0), int(item.get("citationCount") or 0))
                 cand["score"] += 2 if is_outgoing else 1
         return linked
+
+

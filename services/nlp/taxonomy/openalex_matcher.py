@@ -86,7 +86,7 @@ class OpenAlexMatcher:
 
             for rank, entry_idx in enumerate(top_indices):
                 score = float(scores[entry_idx])
-                if score < 0.055:
+                if score < 0.042:
                     continue
                 entry = cls._entries[int(entry_idx)]
                 dom_name = (entry.get("domain") or "").lower()
@@ -107,15 +107,17 @@ class OpenAlexMatcher:
                         assigned.append(d_tag)
 
                 if subfield_slug and (rank == 0 or score >= 0.08):
-                    if cls._has_topics and topic_slug and (rank == 0 or score >= 0.095):
-                        s_tag = f"#Subject:{subfield_slug}:{topic_slug}"
-                    else:
-                        s_tag = f"#Subject:{subfield_slug}"
-                    if s_tag not in assigned:
+                    s_tag = f"#Topic:{subfield_slug}"
+                    if s_tag not in assigned and sum(1 for x in assigned if x.startswith("#Topic:")) < 2:
                         assigned.append(s_tag)
 
             results.append((assigned, is_biomedical, matched_fields))
         return results
+
+
+
+
+
 
 
 

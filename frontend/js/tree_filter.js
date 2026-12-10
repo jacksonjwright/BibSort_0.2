@@ -1,4 +1,4 @@
-window.selectedTreeTags = new Set();
+﻿window.selectedTreeTags = new Set();
 window.ontologyTreeSortMode = localStorage.getItem("bibsort_tree_sort") || "alpha"; // "alpha" | "count"
 
 function populateTagHighlighter(allTags) {
@@ -102,7 +102,14 @@ async function toggleHideTreePrefix(e, prefix, shouldHide) {
 
 function syncTreeCheckboxes() {
   document.querySelectorAll(".tree-leaf-cb").forEach((cb) => {
-    cb.checked = window.selectedTreeTags.has(cb.dataset.tag);
+    const active = window.selectedTreeTags.has(cb.dataset.tag);
+    cb.checked = active;
+    const row = cb.closest(".tree-leaf-row");
+    if (row) {
+      row.style.background = active ? "color-mix(in srgb, var(--accent) 18%, transparent)" : "";
+      row.style.borderLeft = active ? "3px solid var(--accent)" : "";
+      row.style.fontWeight = active ? "700" : "";
+    }
   });
   document.querySelectorAll(".tree-branch-cb").forEach((cb) => {
     const prefix = cb.dataset.prefix;
@@ -111,20 +118,39 @@ function syncTreeCheckboxes() {
     const selectedCount = members.filter((t) => window.selectedTreeTags.has(t)).length;
     cb.checked = members.length > 0 && selectedCount === members.length;
     cb.indeterminate = selectedCount > 0 && selectedCount < members.length;
+    const row = cb.closest(".tree-branch-row");
+    if (row) {
+      const anySel = selectedCount > 0;
+      row.style.background = anySel ? "color-mix(in srgb, var(--accent) 12%, transparent)" : "";
+      row.style.borderLeft = anySel ? "3px solid var(--accent)" : "";
+    }
   });
 }
 
 function updateTreeTriggerLabel() {
   const labelEl = document.getElementById("tree-trigger-text");
   if (!labelEl) return;
-  const count = window.selectedTreeTags.size;
-  if (count === 0) {
-    labelEl.textContent = "Ontology Tree (All)";
-  } else if (count === 1) {
+  const btn = labelEl.closest("button");
+
+  const allBranches = (window.graphState?.all_tags || []).filter((t) => !t.startsWith("#Meta:"));
+  const hiddenSet = new Set(window.graphState?.hidden_tags || []);
+  const totalZ = allBranches.length;
+  const weightedY = allBranches.filter((t) => !hiddenSet.has(t)).length;
+  const selectedX = window.selectedTreeTags.size;
+
+  const hoverSummary = `${selectedX} selected / ${weightedY} weighted / ${totalZ} branches`;
+
+  if (selectedX === 0) {
+    labelEl.textContent = `${weightedY}/${totalZ}`;
+    if (btn) btn.title = hoverSummary;
+  } else if (selectedX === 1) {
     const only = [...window.selectedTreeTags][0];
-    labelEl.textContent = only.split(":").pop().replace(/_/g, " ");
+    const leaf = only.split(":").pop().replace(/_/g, " ");
+    labelEl.textContent = leaf;
+    if (btn) btn.title = `${leaf} — ${hoverSummary}`;
   } else {
-    labelEl.textContent = `${count} Branches Selected`;
+    labelEl.textContent = `${selectedX}/${weightedY}/${totalZ}`;
+    if (btn) btn.title = hoverSummary;
   }
 }
 function countPapersMatchingPrefix(prefix) {
@@ -251,3 +277,59 @@ document.addEventListener("click", (e) => {
     pop.classList.add("hidden");
   }
 });
+
+
+
+
+(function initSidebarSplitAndHeaderSync() {
+  function syncTreeHeaderToTopBar() {
+    const filterBar = document.getElementById("filter-bar");
+    const treeHeader = document.getElementById("sidebar-tree-header");
+    if (!filterBar || !treeHeader) return;
+    const h = filterBar.offsetHeight;
+    if (h > 20) {
+      treeHeader.style.height = `${h}px`;
+      treeHeader.style.minHeight = `${h}px`;
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    syncTreeHeaderToTopBar();
+    const filterBar = document.getElementById("filter-bar");
+    if (filterBar && typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(syncTreeHeaderToTopBar).observe(filterBar);
+    }
+
+    const dock = document.getElementById("sidebar-tree-dock");
+    const handle = document.getElementById("sidebar-split-handle");
+    const sidebar = document.getElementById("right-sidebar");
+    if (!dock || !handle || !sidebar) return;
+
+    const savedPct = parseFloat(localStorage.getItem("bibsort_tree_split_pct") || "");
+    if (Number.isFinite(savedPct) && savedPct >= 12 && savedPct <= 85) {
+      dock.style.flex = `0 0 ${savedPct}%`;
+    }
+
+    let dragging = false;
+    handle.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      dragging = true;
+      document.body.style.cursor = "row-resize";
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (!dragging) return;
+      const rect = sidebar.getBoundingClientRect();
+      if (rect.height <= 0) return;
+      const pct = Math.max(12, Math.min(85, ((e.clientY - rect.top) / rect.height) * 100));
+      dock.style.flex = `0 0 ${pct.toFixed(1)}%`;
+      try { localStorage.setItem("bibsort_tree_split_pct", pct.toFixed(1)); } catch (_) {}
+    });
+
+    window.addEventListener("mouseup", () => {
+      if (!dragging) return;
+      dragging = false;
+      document.body.style.cursor = "";
+    });
+  });
+})();

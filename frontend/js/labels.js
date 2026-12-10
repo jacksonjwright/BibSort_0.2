@@ -12,6 +12,46 @@ function hexToRgba(hex, alpha) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
+function _parseHexRgb(hex) {
+  const clean = String(hex || "#64748b").replace("#", "").trim();
+  const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean.padEnd(6, "0").slice(0, 6);
+  const num = parseInt(full, 16);
+  return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
+}
+
+function _mixHex(hexA, hexB, ratioB) {
+  const a = _parseHexRgb(hexA);
+  const b = _parseHexRgb(hexB);
+  const t = Math.max(0, Math.min(1, ratioB));
+  const r = Math.round(a.r * (1 - t) + b.r * t);
+  const g = Math.round(a.g * (1 - t) + b.g * t);
+  const bl = Math.round(a.b * (1 - t) + b.b * t);
+  return `#${[r, g, bl].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+}
+
+window.getCanvasBgHex = function () {
+  const raw = getComputedStyle(document.documentElement).getPropertyValue("--bg-main").trim();
+  if (raw.startsWith("#")) return raw;
+  const m = raw.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+  if (m) return `#${[m[1], m[2], m[3]].map((x) => Number(x).toString(16).padStart(2, "0")).join("")}`;
+  return "#0f172a";
+};
+
+window.isCanvasLightTheme = function () {
+  const { r, g, b } = _parseHexRgb(window.getCanvasBgHex());
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return lum > 0.55;
+};
+
+window.adaptLabelColorForTheme = function (hex) {
+  return window.isCanvasLightTheme() ? _mixHex(hex, "#090d16", 0.54) : _mixHex(hex, "#f8fafc", 0.46);
+};
+
+window.adaptGraphElementColorForTheme = function (hex) {
+  const bg = window.getCanvasBgHex();
+  return window.isCanvasLightTheme() ? _mixHex(hex, bg, 0.22) : _mixHex(hex, "#020617", 0.22);
+};
+
 function buildFloatingLabels() {
   const overlay = document.getElementById("cluster-floating-labels-layer");
   if (!overlay || !window.graphState) return;
@@ -29,11 +69,12 @@ function buildFloatingLabels() {
       .pop()
       .replace(/^#(Domain|Cluster|Topic)_/, "")
       .replace(/^#/, "")
-      .replace(/([A-Z])/g, " $1")
+      .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
       .replace(/_/g, " ")
       .trim();
 
-    const hexColor = palette[rawTag] || "#94a3b8";
+    const rawHex = palette[rawTag] || "#94a3b8";
+    const hexColor = window.adaptLabelColorForTheme(rawHex);
     const baseColor = hexToRgba(hexColor, lcfg.baseOpacity);
     const activeColor = hexToRgba(hexColor, lcfg.activeOpacity);
     const dimmedColor = hexToRgba(hexColor, lcfg.dimmedOpacity);
@@ -386,6 +427,8 @@ window.addEventListener("mouseup", () => {
   }
   updateFloatingLabelVisualStates(window.selectedTreeTags || new Set());
 });
+
+
 
 
 

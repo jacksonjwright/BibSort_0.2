@@ -1,4 +1,4 @@
-/* Beveled Retro Terminal Buttons & Inputs */
+﻿/* Beveled Retro Terminal Buttons & Inputs */
 .btn {
   font-family: 'IBM Plex Mono', monospace;
   font-size: 11.5px;
@@ -100,7 +100,7 @@ select, input[type="text"], input[type="password"], input[type="file"] {
 .tree-children { padding-left: 16px; border-left: 1px dashed var(--border-dim); margin-left: 6px; }
 .tree-dot { width: 8px; height: 8px; border: 1px solid var(--border-hard); flex-shrink: 0; }
 
-.modal-backdrop { position: fixed; inset: 0; background-color: rgba(0, 0, 0, 0.72); background-image: radial-gradient(var(--dither-dot) 1px, transparent 0); background-size: 3px 3px; display: flex; align-items: center; justify-content: center; z-index: 100; }
+.modal-backdrop { position: fixed; inset: 0; background-color: rgba(0, 0, 0, 0.72); background-image: none; display: flex; align-items: center; justify-content: center; z-index: 100; }
 .modal-card { background: var(--bg-panel); border: 2px solid var(--border-hard); box-shadow: var(--shadow-pixel); width: 720px; max-width: 94vw; max-height: 88vh; display: flex; flex-direction: column; }
 .modal-sm { width: 450px; }
 .modal-header { padding: 10px 14px; border-bottom: 2px solid var(--border-hard); background: var(--bg-elevated); display: flex; justify-content: space-between; align-items: center; }

@@ -68,7 +68,7 @@ function renderStyledEdges(activeNodeIds) {
     selectedMinWidth: 2.6,
     baseOpacity: 0.24,
     weightOpacitySlope: 0.08,
-    maxOpacity: 0.52,
+    maxOpacity: 0.24,
     dimmedOpacity: 0.05,
     selectedOpacity: 0.56,
   };
@@ -117,7 +117,7 @@ function renderStyledEdges(activeNodeIds) {
       continue;
     }
 
-    if (!bothVisible || (!topEdgeIds.has(e.id) && !isConnectedToSelected)) {
+    if (!bothVisible || (!isDirectedCit && !topEdgeIds.has(e.id) && !isConnectedToSelected)) {
       updates.push({ id: e.id, hidden: true });
       continue;
     }
@@ -126,11 +126,11 @@ function renderStyledEdges(activeNodeIds) {
     const width = Math.min(cfg.baseWidth + (weight - 1) * cfg.weightWidthSlope, cfg.maxWidth);
     const strengthMix = Math.min(cfg.baseOpacity + (weight - 1) * cfg.weightOpacitySlope, cfg.maxOpacity);
 
-    if (isConnectedToSelected) {
+    if (isConnectedToSelected && isDirectedCit) {
       const resolved = resolveEdgeStance(e);
-      const isCitation = Boolean(e.is_directed_citation) || e.arrows === "to" || Boolean(e.arrows?.to?.enabled);
+      const isCitation = true;
       let targetHex;
-      let mixRatio = cfg.selectedOpacity;
+      let mixRatio = Math.max(0.68, cfg.selectedOpacity);
       let arrowSpec = { to: { enabled: false } };
 
       if (STANCE_COLORS[resolved.stance]) {
@@ -154,12 +154,22 @@ function renderStyledEdges(activeNodeIds) {
         arrows: arrowSpec,
         color: { color: solidHex, highlight: solidHex, hover: solidHex, inherit: false, opacity: 1.0 },
       });
+    } else if (isConnectedToSelected && !isDirectedCit && showOntologyEdges) {
+      const midHex = blendHexOpaque(themeColors.bgMain, themeColors.shared, 0.07);
+      updates.push({
+        id: e.id,
+        hidden: false,
+        width: 0.7,
+        arrows: { to: { enabled: false } },
+        color: { color: midHex, highlight: midHex, hover: midHex, inherit: false, opacity: 1.0 },
+      });
     } else if (selectedId) {
       updates.push({ id: e.id, hidden: true });
       continue;
     } else {
       const metaFrom = metadata[e.from] || metadata[fromId];
-      const domainHex = metaFrom?.primary_color || themeColors.shared;
+      const rawDomainHex = metaFrom?.primary_color || themeColors.shared;
+      const domainHex = typeof window.adaptGraphElementColorForTheme === "function" ? window.adaptGraphElementColorForTheme(rawDomainHex) : rawDomainHex;
       const mixRatio = strengthMix;
       const solidHex = blendHexOpaque(themeColors.bgMain, domainHex, mixRatio);
 
@@ -175,5 +185,13 @@ function renderStyledEdges(activeNodeIds) {
 
   window.visEdges.update(updates);
 }
+
+
+
+
+
+
+
+
 
 

@@ -1,4 +1,4 @@
-window.activeInspectedTag = null;
+﻿window.activeInspectedTag = null;
 
 function renderSidebarClusterView(tag) {
   const container = document.getElementById("sidebar-content");
@@ -29,7 +29,7 @@ function renderSidebarClusterView(tag) {
     ? `<p class="muted">No sources currently carry this ontology tag.</p>`
     : members.map((m) => {
         const firstAuthor = (m.authors || "Unknown").split(";")[0].split(",")[0].trim();
-        const shortTitle = (m.title || "Untitled").slice(0, 48) + ((m.title || "").length > 48 ? "…" : "");
+        const shortTitle = (m.title || "Untitled").slice(0, 48) + ((m.title || "").length > 48 ? "â€¦" : "");
         const chipLabel = `${firstAuthor} (${m.year || "N/A"}) — ${shortTitle}`;
         return `
           <div class="tag-pill" style="width:100%;justify-content:space-between;background:${bg};border-color:${col};padding:5px 8px;"
@@ -42,16 +42,7 @@ function renderSidebarClusterView(tag) {
       }).join("");
 
   container.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:10px;">
-      <span style="background:${col};color:#05070A;font-weight:700;padding:2px 8px;font-size:11px;">
-        ONTOLOGY CLUSTER (${members.length})
-      </span>
-      <button class="btn btn-sm btn-outline" onclick="clearClusterInspector()">[X] Clear</button>
-    </div>
-
-    <h4 style="margin:0 0 12px 0;font-size:14.5px;line-height:1.4;color:var(--text-bright);">
-      ${escapeHtml(displayTag)}
-    </h4>
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:10px;"><h4 style="margin:0;font-size:14.5px;line-height:1.35;color:var(--text-bright);border-left:4px solid ${col};padding-left:8px;">${escapeHtml(displayTag)}</h4><button class="btn btn-sm btn-outline" style="flex-shrink:0;" onclick="clearClusterInspector()">[X] Clear</button></div>
 
     <div style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--border-dim);">
       <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -159,3 +150,5 @@ function clearClusterInspector() {
   if (typeof executeCombinedFilter === "function") executeCombinedFilter();
   renderSidebarClusterView(null);
 }
+
+

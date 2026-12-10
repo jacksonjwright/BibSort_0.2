@@ -52,9 +52,8 @@ function applyGraphState(payload, fitCamera = true) {
         shape: "dot",
         font: fontSpec,
       },
-      edges: {
-        smooth: { type: "continuous", roundness: 0.2 },
-      },
+      edges: { smooth: { type: "continuous", roundness: 0.2 }, chosen: false },
+      interaction: { selectConnectedEdges: false, hover: true },
       physics: {
         forceAtlas2Based: {
           gravitationalConstant: -100,
@@ -114,13 +113,15 @@ function applyGraphState(payload, fitCamera = true) {
     if (fitCamera) window.network.fit({ animation: true });
   }
 
+  if (typeof syncTimelineBounds === "function") syncTimelineBounds();
   buildFloatingLabels();
   executeCombinedFilter();
   requestAnimationFrame(() => {
     executeCombinedFilter();
     if (window.network) window.network.redraw();
   });
-    buildFloatingLabels();
+    if (typeof syncTimelineBounds === "function") syncTimelineBounds();
+  buildFloatingLabels();
   executeCombinedFilter();
   requestAnimationFrame(() => {
     executeCombinedFilter();
@@ -128,6 +129,12 @@ function applyGraphState(payload, fitCamera = true) {
   });
   if (typeof refreshHistoryButtons === "function") refreshHistoryButtons();
 }
+
+
+
+
+
+
 
 
 

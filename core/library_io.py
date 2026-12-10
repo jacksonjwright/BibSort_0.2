@@ -1,4 +1,4 @@
-import csv
+﻿import csv
 import io
 import json
 import re
@@ -80,6 +80,7 @@ class LibraryIO:
                 "abstract": rec.get("abstract", "").strip(),
                 "notes": rec.get("notes", "").strip(),
                 "quotes": rec.get("quotes", "").strip(),
+                "citation_count": int(rec.get("citation_count") or 0),
                 "raw_bibtex_or_ris": rec.get("raw", ""),
             })
 
@@ -91,6 +92,41 @@ class LibraryIO:
                     db.set_source_tag(rec_id, clean_tag, origin="imported", is_active=True)
 
             count += 1
+
+        # Second pass: restore directed citation edges & stances from CSV columns if present
+        key_to_id = {}
+        for row in db.conn.execute("SELECT id, cite_key FROM sources").fetchall():
+            if row["cite_key"]:
+                key_to_id[row["cite_key"].strip()] = row["id"]
+            key_to_id[row["id"]] = row["id"]
+
+        for rec in records:
+            doi = cls._normalize_doi(rec.get("doi", ""))
+            title = rec.get("title", "").strip() or "Untitled"
+            authors = rec.get("authors", "").strip() or "Unknown"
+            year = re.sub(r"[^0-9]", "", str(rec.get("year", "")))[:4]
+            cite_key = rec.get("cite_key") or cls._generate_cite_key(authors, year, title)
+            src_id = key_to_id.get(cite_key) or cls._make_record_id(doi, cite_key, title)
+
+            stance_map: dict[str, tuple[str, str]] = {}
+            raw_stances = (rec.get("citation_stances") or "").strip()
+            if raw_stances:
+                for chunk in raw_stances.split(" | "):
+                    m = re.match(r"^([^\s\[]+)\s*\[([a-zA-Z]+)\](?::\s*(.*))?$", chunk.strip())
+                    if m:
+                        stance_map[m.group(1).strip()] = (m.group(2).lower(), (m.group(3) or "").strip())
+
+            for target_key in rec.get("cites", []):
+                dst_id = key_to_id.get(target_key)
+                if dst_id and dst_id != src_id:
+                    st, rat = stance_map.get(target_key, ("neutral", ""))
+                    db.upsert_edge(src_id, dst_id, is_directed_citation=True, citation_stance=st, rationale=rat)
+
+            for citing_key in rec.get("cited_by", []):
+                c_id = key_to_id.get(citing_key)
+                if c_id and c_id != src_id:
+                    db.upsert_edge(c_id, src_id, is_directed_citation=True, citation_stance="neutral")
+
         return count
 
     @classmethod
@@ -227,22 +263,32 @@ class LibraryIO:
 
     @classmethod
     def parse_csv(cls, text: str) -> list[dict]:
-        reader = csv.DictReader(io.StringIO(text))
+        clean_text = text.lstrip("\ufeff")
+        reader = csv.DictReader(io.StringIO(clean_text))
         records = []
         for row in reader:
             norm = {k.strip().lower(): (v or "").strip() for k, v in row.items() if k}
-            raw_tags = norm.get("tags") or norm.get("keywords") or ""
+            raw_tags = norm.get("ontology_tags") or norm.get("tags") or norm.get("manual tags") or norm.get("keywords") or ""
             tags = [t.strip() for t in re.split(r"[;,]", raw_tags) if t.strip()]
+            raw_cits = norm.get("citation_count") or norm.get("cited by") or norm.get("times cited") or "0"
+            try:
+                cit_count = int(re.sub(r"[^0-9]", "", raw_cits) or 0)
+            except Exception:
+                cit_count = 0
 
             records.append({
                 "cite_key": norm.get("cite_key") or norm.get("key") or "",
-                "title": norm.get("title") or norm.get("article title") or "",
+                "title": norm.get("title") or norm.get("article title") or norm.get("document title") or "",
                 "authors": norm.get("author(s)") or norm.get("authors") or norm.get("author") or "",
                 "year": norm.get("date") or norm.get("year") or norm.get("publication year") or "",
                 "doi": norm.get("doi") or "",
-                "abstract": norm.get("abstract") or norm.get("summary") or "",
+                "abstract": norm.get("abstract") or norm.get("abstract note") or norm.get("summary") or "",
                 "notes": norm.get("notes") or norm.get("curation notes") or "",
                 "quotes": norm.get("quotes") or "",
+                "citation_count": cit_count,
+                "cites": [c.strip() for c in re.split(r"[;,]", norm.get("cites") or "") if c.strip()],
+                "cited_by": [c.strip() for c in re.split(r"[;,]", norm.get("cited_by") or "") if c.strip()],
+                "citation_stances": norm.get("citation_stances") or "",
                 "tags": tags,
             })
         return records
@@ -382,3 +428,6 @@ class LibraryIO:
                 "Tags": "; ".join(r["tags"]),
             })
         return buf.getvalue()
+
+
+

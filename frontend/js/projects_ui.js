@@ -1,4 +1,4 @@
-async function openProjectModal() {
+﻿async function openProjectModal() {
   openModal("project-modal");
   const listEl = document.getElementById("project-list-container");
   if (!listEl) return;
@@ -40,7 +40,7 @@ async function loadExistingProject(bundlePath) {
     if (!res.ok) throw new Error(data.detail || "Failed to open project");
 
     if (data.graph) {
-      document.getElementById("active-project-label").textContent = data.project_name;
+      const lbl = document.getElementById("active-project-label"); if (lbl) { const fn = data.project_name.endsWith(".bibsort") || data.project_name.endsWith(".db") ? data.project_name : `${data.project_name}.bibsort`; lbl.textContent = fn; lbl.parentElement.title = `Active Bundle: ${fn}`; }
       window.activeSelectedNode = null;
       if (typeof renderSidebarMetadata === "function") renderSidebarMetadata(null);
       applyGraphState(data.graph, true);
@@ -73,7 +73,7 @@ async function createNewProject() {
     if (!res.ok) throw new Error(data.detail || "Server error creating project");
 
     if (data.graph) {
-      document.getElementById("active-project-label").textContent = data.project_name;
+      const lbl = document.getElementById("active-project-label"); if (lbl) { const fn = data.project_name.endsWith(".bibsort") || data.project_name.endsWith(".db") ? data.project_name : `${data.project_name}.bibsort`; lbl.textContent = fn; lbl.parentElement.title = `Active Bundle: ${fn}`; }
       window.activeSelectedNode = null;
       if (typeof renderSidebarMetadata === "function") renderSidebarMetadata(null);
       applyGraphState(data.graph, true);
@@ -118,3 +118,4 @@ function triggerModularExport() {
   window.location.href = `/api/export?${params.toString()}`;
   closeModal("export-modal");
 }
+

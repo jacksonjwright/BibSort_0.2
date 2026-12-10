@@ -1,4 +1,4 @@
-window._lastSuggestions = [];
+﻿window._lastSuggestions = [];
 
 function showToast(msg, durationMs = 3500) {
   const el = document.getElementById("status-toast");
@@ -104,7 +104,7 @@ async function acceptSuggestedPaper(idx) {
   const data = await res.json();
   if (data.graph) {
     applyGraphState(data.graph, false);
-    if (btn) btn.textContent = "Added ✓";
+    if (btn) btn.textContent = "Added âœ“";
     showToast(`Added & tagged "${paperObj.title}"`);
   }
 }
@@ -129,10 +129,10 @@ async function acceptAllSuggestedPapers() {
 
     if (data.graph) {
       applyGraphState(data.graph, false);
-      if (addAllBtn) addAllBtn.textContent = `Added All (${data.added_count}) ✓`;
+      if (addAllBtn) addAllBtn.textContent = `Added All (${data.added_count}) âœ“`;
       document.querySelectorAll("[id^='sug-btn-']").forEach((b) => {
         b.disabled = true;
-        b.textContent = "Added ✓";
+        b.textContent = "Added âœ“";
       });
       showToast(`Added & tagged all ${data.added_count} papers.`);
     }
@@ -161,3 +161,4 @@ async function runBatchNLP() {
 window.addEventListener("DOMContentLoaded", () => {
   openProjectModal();
 });
+

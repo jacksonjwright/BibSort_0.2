@@ -1,4 +1,5 @@
-﻿METHOD_PATTERNS: list[tuple[str, tuple[str, ...]]] = [
+﻿import re
+METHOD_PATTERNS: list[tuple[str, tuple[str, ...]]] = [
     ("Clinical_&_Epidemiological:Randomized_Controlled_Trial", ("randomized controlled", "randomised controlled", "double-blind", "placebo-controlled", "clinical trial", "randomly assigned", "rct")),
     ("Evidence_Synthesis:Meta_Analysis_&_Systematic_Review", ("meta-analysis", "meta analysis", "systematic review", "prisma", "pooled analysis", "forest plot", "heterogeneity i2")),
     ("Statistical_&_Causal:Mendelian_Randomization", ("mendelian randomization", "mendelian randomisation", "two-sample mr", "genetic instrument")),
@@ -23,10 +24,10 @@
 ]
 
 TYPE_PATTERNS: list[tuple[str, tuple[str, ...]]] = [
-    ("Systematic_Review_&_Meta_Analysis", ("systematic review", "meta-analysis", "meta analysis")),
-    ("Scoping_or_Umbrella_Review", ("scoping review", "umbrella review", "evidence map", "rapid review")),
-    ("Narrative_Review", ("review", "overview of", "state of the art", "recent advances", "perspectives on", "emerging role")),
-    ("Clinical_Trial_Report", ("randomized", "randomised", "phase ii", "phase iii", "clinical trial", "placebo-controlled")),
+    ("Review:Systematic_Review_&_Meta_Analysis", ("systematic review", "meta-analysis", "meta analysis")),
+    ("Review:Scoping_or_Umbrella_Review", ("scoping review", "umbrella review", "evidence map", "rapid review")),
+    ("Review:Narrative_Review", ("review", "overview of", "state of the art", "recent advances", "perspectives on", "emerging role")),
+    ("Empirical_Study:Clinical_Trial", ("randomized", "randomised", "phase ii", "phase iii", "clinical trial", "placebo-controlled")),
     ("Clinical_Practice_Guideline", ("guideline", "consensus statement", "clinical recommendations", "expert consensus")),
     ("Replication_Study", ("replication study", "direct replication", "conceptual replication", "reproducibility study")),
     ("Validation_Study", ("validation study", "psychometric validation", "cross-validation", "external validation")),
@@ -38,12 +39,19 @@ TYPE_PATTERNS: list[tuple[str, tuple[str, ...]]] = [
 ]
 
 
+def _detect_phase(t: str) -> str | None:
+    for p, pat in [("Phase_4", r"\bphase\s*(?:iv|4)\b"), ("Phase_3", r"\bphase\s*(?:iii|3)\b"), ("Phase_2", r"\bphase\s*(?:ii|2)\b"), ("Phase_1", r"\bphase\s*(?:i|1)\b")]:
+        if re.search(pat, t):
+            return p
+    return None
+
 def classify_methods_and_type(text_lower: str, raw_bib_lower: str) -> list[str]:
     tags: list[str] = []
     matched_methods = 0
     for method_slug, keywords in METHOD_PATTERNS:
         if any(kw in text_lower for kw in keywords):
-            tags.append(f"#Method:{method_slug}")
+            ph = _detect_phase(text_lower)
+            tags.append(f"#Method:{method_slug}:{ph}" if (method_slug.endswith("Randomized_Controlled_Trial") and ph) else f"#Method:{method_slug}")
             matched_methods += 1
             if matched_methods >= 2:
                 break
@@ -53,12 +61,15 @@ def classify_methods_and_type(text_lower: str, raw_bib_lower: str) -> list[str]:
     elif "arxiv" in raw_bib_lower or "biorxiv" in raw_bib_lower or "medrxiv" in raw_bib_lower or "preprint" in text_lower:
         tags.append("#Type:Preprint_or_Working_Paper")
     else:
-        matched_type = "Empirical_Research_Article"
+        matched_type = "Empirical_Study:Primary_Research"
         for type_slug, keywords in TYPE_PATTERNS:
             if any(kw in text_lower for kw in keywords):
                 matched_type = type_slug
                 break
-        tags.append(f"#Type:{matched_type}")
+        ph = _detect_phase(text_lower)
+        tags.append(f"#Type:{matched_type}:{ph}" if (matched_type == "Empirical_Study:Clinical_Trial" and ph) else f"#Type:{matched_type}")
 
     return tags
+
+
 

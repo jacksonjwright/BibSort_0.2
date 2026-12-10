@@ -41,4 +41,5 @@ class ACMCCSMatcher:
                 scored.append((slug, hits))
 
         scored.sort(key=lambda kv: kv[1], reverse=True)
-        return [f"#Subject:{slug}" for slug, _ in scored[:limit]]
+        return [f"#Topic:{slug}" for slug, _ in scored[:limit]]
+

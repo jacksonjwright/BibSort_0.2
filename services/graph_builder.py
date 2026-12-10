@@ -1,4 +1,4 @@
-import math
+﻿import math
 import re
 from core.database import ProjectDatabase
 
@@ -7,7 +7,21 @@ class GraphBuilderService:
     """Compiles Vis-Network nodes scaled by citation impact, unweighted Medium/Meta tags, and layered edges."""
 
     DEFAULT_NODE_COLOR = "#64748b"
-    UNWEIGHTED_PREFIXES = ("#Meta:", "#Medium:", "#Role_")
+    UNWEIGHTED_PREFIXES = ("#Meta:", "#Medium:", "#Role_", "#Provenance:")
+
+    @staticmethod
+    def compute_tag_weight(tag: str) -> float:
+        """Baseline 1.0-1.5 for Subject/Topic; logarithmic fractional weights for broader tiers."""
+        depth = tag.count(":")
+        if tag.startswith(("#Topic:", "#Subject:")):
+            return 1.5 if depth >= 2 else 1.0
+        if tag.startswith("#Domain:"):
+            return 0.45 if depth >= 2 else 0.28
+        if tag.startswith("#Method:"):
+            return 0.48 if depth >= 3 else (0.35 if depth == 2 else 0.20)
+        if tag.startswith("#Type:"):
+            return 0.18 if depth >= 3 else (0.14 if depth == 2 else 0.10)
+        return 0.50
 
     @staticmethod
     def format_citation_label(raw_authors: str, raw_year: str) -> str:
@@ -72,7 +86,7 @@ class GraphBuilderService:
         for tr in tag_rows:
             tag_str = tr["tag"]
             all_tree_tags.add(tag_str)
-            if tag_str not in hidden_tags:
+            if True:
                 source_tags.setdefault(tr["source_id"], []).append(
                     {"tag": tag_str, "origin": tr["origin"]}
                 )
@@ -84,13 +98,24 @@ class GraphBuilderService:
             if er["is_directed_citation"]:
                 local_in_degree[er["source_to"]] = local_in_degree.get(er["source_to"], 0) + 1
 
+        claims_counts: dict[str, int] = {}
+        try:
+            for cr in db.conn.execute("SELECT source_id, COUNT(*) AS cnt FROM source_claims GROUP BY source_id").fetchall():
+                claims_counts[cr["source_id"]] = int(cr["cnt"] or 0)
+        except Exception:
+            pass
+
         nodes = []
         metadata_registry = {}
         cluster_anchors = set()
 
         for idx, s in enumerate(sources):
             sid = s["id"]
-            t_objs = source_tags.get(sid, [])
+            t_objs = list(source_tags.get(sid, []))
+            if claims_counts.get(sid, 0) > 0:
+                t_objs.append({"tag": "#Provenance:Catalogued_Claims", "origin": "provenance"})
+            if ("strata_manifest_json" in s.keys() and s["strata_manifest_json"]):
+                t_objs.append({"tag": "#Provenance:Workflow_DAG", "origin": "provenance"})
             tags_list = [t["tag"] for t in t_objs]
 
             node_color = cls._pick_primary_color(tags_list, palette)
@@ -100,7 +125,7 @@ class GraphBuilderService:
 
             for t in tags_list:
                 # Exclude #Meta:* and #Medium:* from physics anchors & floating labels
-                if not t.startswith(cls.UNWEIGHTED_PREFIXES):
+                if t not in hidden_tags and not t.startswith(cls.UNWEIGHTED_PREFIXES):
                     cluster_anchors.add(t)
 
             label = cls.format_citation_label(s["authors"], s["year"])
@@ -212,3 +237,9 @@ class GraphBuilderService:
             "stance_rationale": (rec or {}).get("stance_rationale", ""),
             "is_anchor_edge": False,
         }
+
+
+
+
+
+

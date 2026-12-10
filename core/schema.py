@@ -1,4 +1,4 @@
-import sqlite3
+﻿import sqlite3
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS project_settings (
@@ -56,6 +56,19 @@ CREATE TABLE IF NOT EXISTS ontology_palette (
     color_hex TEXT NOT NULL,
     source_type TEXT DEFAULT 'dynamic'
 );
+
+CREATE TABLE IF NOT EXISTS source_claims (
+    id TEXT PRIMARY KEY,
+    source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+    claim_text TEXT NOT NULL,
+    metric_label TEXT DEFAULT '',
+    metric_value TEXT DEFAULT '',
+    evidence_quote TEXT DEFAULT '',
+    workflow_step TEXT DEFAULT '',
+    verification_status TEXT DEFAULT 'unverified',
+    strata_ref TEXT DEFAULT '',
+    created_at TEXT NOT NULL
+);
 """
 
 
@@ -81,6 +94,7 @@ def init_and_migrate(conn: sqlite3.Connection):
             "pdf_filename": "TEXT",
             "citation_count": "INTEGER DEFAULT 0",
             "raw_bibtex_or_ris": "TEXT",
+            "strata_manifest_json": "TEXT",
         })
 
         _ensure_columns(conn, "source_nlp", {
@@ -91,3 +105,4 @@ def init_and_migrate(conn: sqlite3.Connection):
             "nlp_model_used": "TEXT",
             "processed_at": "TEXT",
         })
+
