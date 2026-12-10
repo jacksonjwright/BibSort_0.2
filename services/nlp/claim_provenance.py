@@ -9,13 +9,22 @@ SAMPLE_RE = re.compile(r"(?:(?:\((?P<paren>[A-Za-z0-9\-/]{2,16})\)|(?P<phrase>[A
 
 class ClaimProvenanceService:
     @classmethod
-    def extract_cohort_samples(cls, source_row: dict, summary: str = "") -> list[dict]:
-        text = "\n".join(x for x in [source_row.get("quotes") or "", source_row.get("abstract") or ""] if x)
+    def extract_cohort_samples(cls, source_row: dict, summary: str = "", bundle_dir: Path | None = None) -> list[dict]:
+        pdf_text = ""
+        pdf_name = (source_row.get("pdf_filename") or "").strip()
+        if pdf_name and bundle_dir and (Path(bundle_dir) / "pdfs" / pdf_name).exists():
+            try:
+                from services.pdf_parser import PDFParser
+                parsed = PDFParser.extract_document(Path(bundle_dir) / "pdfs" / pdf_name)
+                pdf_text = (parsed.get("body_text") or parsed.get("abstract") or "").strip()[:30000]
+            except Exception:
+                pass
+        text = "\n".join(x for x in [pdf_text, source_row.get("quotes") or "", source_row.get("abstract") or ""] if x)
         samples, seen = [], set()
         for m in SAMPLE_RE.finditer(text):
             cnt = m.group("count").strip()
             raw_grp = (m.group("paren") or m.group("phrase") or "Cohort").strip()
-            grp = re.sub(r"^(?:with|of|in|and|or|the|a|an)\s+", "", raw_grp, flags=re.I)
+            grp = re.sub(r"^.*?\b(?:with|of|in|for|among|versus|vs\.?|between|and|or|the|a|an)\s+", "", raw_grp, flags=re.I)
             grp = grp[-34:].strip(" ,;:-") or "Cohort"
             key = f"{grp.lower()}::{cnt}"
             if key not in seen:
@@ -47,9 +56,9 @@ class ClaimProvenanceService:
         pdf_name = (source_row.get("pdf_filename") or "").strip()
         if pdf_name and bundle_dir and (Path(bundle_dir) / "pdfs" / pdf_name).exists():
             try:
-                from services.importers.pdf_parser import PDFParser
+                from services.pdf_parser import PDFParser
                 parsed = PDFParser.extract_document(Path(bundle_dir) / "pdfs" / pdf_name)
-                pdf_text = (parsed.get("full_text") or parsed.get("abstract") or "").strip()
+                pdf_text = (parsed.get("body_text") or parsed.get("abstract") or "").strip()
             except Exception:
                 pass
         tiers = [(k, v) for k, v in [("pdf_fulltext", pdf_text[:45000]), ("empirical_quotes", (source_row.get("quotes") or "").strip()), ("abstract", (source_row.get("abstract") or "").strip())] if v]
@@ -89,6 +98,12 @@ class ClaimProvenanceService:
         src = dict(row)
         ex = json.loads(src.get("strata_manifest_json") or "{}")
         return {"schema": "bibsort-provenance-v1", "exported_at": datetime.now(timezone.utc).isoformat(), "paper": {k: src.get(k) or "" for k in ("id", "cite_key", "title", "authors", "year", "doi")}, "workflow": ex.get("workflow") or [], "claims": [{"id": c["id"], "claim": c["claim_text"], "metric": c["metric_label"], "value": c["metric_value"], "evidence": c["evidence_quote"], "target": c["workflow_step"], "status": c["verification_status"]} for c in db.get_source_claims(source_id)]}
+
+
+
+
+
+
 
 
 

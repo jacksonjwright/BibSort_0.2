@@ -1,9 +1,9 @@
-import json
+﻿import json
 import time
 import urllib.request
 from pathlib import Path
 
-OUT_PATH = Path(__file__).resolve().parent.parent / "core" / "openalex_topics.json"
+OUT_PATH = Path(__file__).resolve().parent.parent / "data" / "taxonomies" / "openalex_topics.json"
 API_BASE = "https://api." + "openalex.org" + "/topics?per-page=200"
 
 
@@ -56,3 +56,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

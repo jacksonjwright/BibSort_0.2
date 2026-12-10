@@ -4,7 +4,7 @@ import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
 from services.nlp.taxonomy.mesh_matcher import slugify_tag
 
-BASE_DIR = Path(__file__).resolve().parent.parent.parent.parent / "core"
+BASE_DIR = Path(__file__).resolve().parent.parent.parent.parent / "data" / "taxonomies"
 TOPICS_PATH = BASE_DIR / "openalex_topics.json"
 SUBFIELDS_PATH = BASE_DIR / "openalex_taxonomy.json"
 
@@ -113,6 +113,7 @@ class OpenAlexMatcher:
 
             results.append((assigned, is_biomedical, matched_fields))
         return results
+
 
 
 

@@ -2,7 +2,7 @@
 import re
 from pathlib import Path
 
-MESH_PATH = Path(__file__).resolve().parent.parent.parent.parent / "core" / "mesh_descriptors.json"
+MESH_PATH = Path(__file__).resolve().parent.parent.parent.parent / "data" / "taxonomies" / "mesh_descriptors.json"
 
 GENERIC_MESH_BLOCKLIST = {
     "humans", "animals", "male", "female", "adult", "middle aged", "aged", "adolescent",
@@ -93,4 +93,5 @@ class MeSHMatcher:
 
         ranked = sorted(scored_hits.items(), key=lambda kv: (kv[1], len(kv[0])), reverse=True)
         return [f"#Topic:{slug}" for slug, _ in ranked[:limit]]
+
 

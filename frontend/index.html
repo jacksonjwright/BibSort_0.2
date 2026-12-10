@@ -7,23 +7,12 @@
   <link rel="preconnect" href="https://googleapis.com" />
   <link rel="preconnect" href="https://gstatic.com" crossorigin />
   <link href="https://googleapis.com" rel="stylesheet" />
-  <script src="/static/js/vis-network.min.js"></script>
-  <link rel="stylesheet" href="/static/css/style.css?v=159" />
-  <link rel="stylesheet" href="/static/css/components.css?v=159" />
-  <link rel="stylesheet" href="/static/css/hifi_skin.css?v=159" />
-  <link rel="stylesheet" href="/static/css/papercraft_skin.css?v=159" />
-  <style>
-    #dashboard-wrapper { display: flex !important; flex-direction: row !important; width: 100vw !important; height: 100vh !important; overflow: hidden !important; }
-    #left-pane { flex: 1 1 auto !important; min-width: 0 !important; height: 100vh !important; display: flex !important; flex-direction: column !important; position: relative !important; }
-    #mynetwork { flex: 1 1 auto !important; width: 100% !important; height: 100% !important; min-height: 0 !important; position: relative !important; }
-    #right-sidebar { flex: 0 0 500px !important; width: 500px !important; max-width: 34vw !important; height: 100vh !important; display: flex !important; flex-direction: column !important; }
-    .check-row input[type="checkbox"] { width: auto !important; flex-shrink: 0; }      .dual-range-wrap { position: relative; width: 100%; height: 14px; display: flex; align-items: center; }
-    .dual-range-track { position: absolute; left: 0; right: 0; height: 3px; background: var(--border-strong); border-radius: 2px; }
-    .dual-range-fill { position: absolute; height: 3px; background: var(--accent); border-radius: 2px; }
-    .dual-range-wrap input[type="range"] { position: absolute; left: 0; width: 100%; height: 14px; margin: 0; padding: 0; background: transparent; pointer-events: none; -webkit-appearance: none; appearance: none; }
-    .dual-range-wrap input[type="range"]::-webkit-slider-thumb { pointer-events: auto; -webkit-appearance: none; width: 11px; height: 11px; border-radius: 50%; background: var(--accent); border: 1px solid var(--bg-main); cursor: pointer; position: relative; z-index: 3; }
-    .dual-range-wrap input[type="range"]::-moz-range-thumb { pointer-events: auto; width: 11px; height: 11px; border-radius: 50%; background: var(--accent); border: 1px solid var(--bg-main); cursor: pointer; position: relative; z-index: 3; }
-  </style>
+  <script src="/static/js/vendor/vis-network.min.js"></script>
+  <link rel="stylesheet" href="/static/css/style.css?v=173" />
+  <link rel="stylesheet" href="/static/css/components.css?v=173" />
+  <link rel="stylesheet" href="/static/css/skins/hifi_skin.css?v=173" />
+  <link rel="stylesheet" href="/static/css/skins/papercraft_skin.css?v=173" />
+  <link rel="stylesheet" href="/static/css/layout_dock.css?v=173" />
 </head>
 <body>
   <div id="dashboard-wrapper">
@@ -76,8 +65,8 @@
           <button class="btn btn-outline" onclick="openSettingsModal()" title="Display Themes, Stance Layers & GenAI Configuration">[SETTINGS]</button>
           <button class="btn btn-outline" id="btn-undo" onclick="performUndo()" title="Undo last edit (Ctrl+Z)" disabled>Undo</button>
           <button class="btn btn-outline" id="btn-redo" onclick="performRedo()" title="Redo last edit (Ctrl+Y)" disabled>Redo</button>
-                    <button class="btn btn-outline" id="btn-batch-pdfs" onclick="triggerBatchPdfPicker()" title="Batch upload multiple PDFs to auto-match &amp; extract in-text citations">+ PDFs</button>
-          <input type="file" id="batch-pdf-input" accept=".pdf" multiple class="hidden" onchange="uploadPdfBatchFiles(this.files)" />
+                    <button class="btn btn-outline" id="btn-batch-pdfs" onclick="triggerBatchPdfPicker()" title="Add .ris, .bib, .csv, .json, or .pdf files to this project">+ Add Sources</button>
+          <input type="file" id="batch-pdf-input" accept=".ris,.bib,.json,.csv,.pdf" multiple class="hidden" onchange="uploadPdfBatchFiles(this.files)" />
           <button class="btn btn-primary" onclick="openExportModal()">[SAVE]</button>
         </div>
       </div>
@@ -245,16 +234,25 @@
         <h3>[ONTOLOGY] 4-Axis Pipeline Circuit</h3>
         <button class="close-btn" onclick="closeModal('ontology-modal')">[X]</button>
       </div>
-      <div class="modal-body">
-        <label class="field-label" style="margin-bottom:6px;">Signal Modules (Click to Toggle ON / OFF)</label>
+<div class="modal-body">
+        <div style="margin-bottom:8px;">
+          <div class="field-label" style="margin-bottom:4px;">Quick Workflow Presets</div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm btn-outline" onclick="applyPipelinePreset('offline_build')">Quick Offline Build</button>
+            <button type="button" class="btn btn-sm btn-outline" onclick="applyPipelinePreset('online_sync')">Online Sync &amp; Heal</button>
+            <button type="button" class="btn btn-sm btn-outline" onclick="applyPipelinePreset('genai_deep')">Deep GenAI Synthesis</button>
+            <button type="button" class="btn btn-sm btn-outline" onclick="applyPipelinePreset('clean_rebuild')">Clean Rebuild</button>
+          </div>
+        </div>
+
         <div id="ontology-circuit-host"></div>
 
-        <div style="display:grid;grid-template-columns:1.3fr 0.7fr;gap:8px;">
+        <div style="display:grid;grid-template-columns:1.35fr 0.65fr;gap:8px;align-items:end;">
           <div>
             <label class="field-label">Execution Behavior</label>
             <select id="ont-exec-mode" onchange="renderPipelineCircuit()">
-              <option value="rebuild" selected>Wipe &amp; Rebuild Auto-Tags</option>
-              <option value="modify">Modify / Enrich Existing Tree</option>
+              <option value="modify" selected>Enrich Existing Tree (Non-Destructive)</option>
+              <option value="rebuild">Wipe &amp; Rebuild Auto-Tags</option>
             </select>
           </div>
           <div>
@@ -262,6 +260,10 @@
             <input type="number" id="ont-min-cluster-size" min="0" max="100" value="0" placeholder="0 = Auto" />
           </div>
         </div>
+        <label class="check-row" style="margin:6px 0 8px 0;font-size:11px;">
+          <input type="checkbox" id="ont-preserve-custom" checked onchange="renderPipelineCircuit()" />
+          <span>Preserve manual / custom tags when rebuilding</span>
+        </label>
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;">
           <div>
@@ -352,34 +354,47 @@
     </div>
   </div>
 
-  <script src="/static/js/visual_config.js?v=159"></script>
-  <script src="/static/js/theme_palettes.js?v=159"></script>
-  <script src="/static/js/theme_ui.js?v=159"></script>
-  <script src="/static/js/tree_filter.js?v=159"></script>
-  <script src="/static/js/labels.js?v=159"></script>
-  <script src="/static/js/edge_styling.js?v=159"></script>
-  <script src="/static/js/filter.js?v=159"></script>
-  <script src="/static/js/sidebar.js?v=159"></script>
-  <script src="/static/js/sidebar_provenance.js?v=159"></script>
-  <script src="/static/js/sidebar_nav_history.js?v=159"></script>
-  <script src="/static/js/sidebar_tag_picker.js?v=159"></script>
-  <script src="/static/js/sidebar_cluster_inspector.js?v=159"></script>
-  <script src="/static/js/sidebar_edge_inspector.js?v=159"></script>
-  <script src="/static/js/screen_dither.js?v=159"></script>
-  <script src="/static/js/dither_fx.js?v=159"></script>
-  <script src="/static/js/network_runtime.js?v=159"></script>
-  <script src="/static/js/history_ui.js?v=159"></script>
-  <script src="/static/js/graph.js?v=159"></script>
-  <script src="/static/js/projects_ui.js?v=159"></script>
-  <script src="/static/js/pipeline_circuit.js?v=159"></script>
-  <script src="/static/js/skin_morph.js?v=159"></script>
-  <script src="/static/js/settings_ui.js?v=159"></script>
-  <script src="/static/js/pdf_drop.js?v=159"></script>
-  <script src="/static/js/sidebar_resizer.js?v=159"></script>
-  <script src="/static/js/timeline.js?v=159"></script>
-  <script src="/static/js/actions.js?v=159"></script>
+  <script src="/static/js/core/visual_config.js?v=173"></script>
+  <script src="/static/js/core/theme_palettes.js?v=173"></script>
+  <script src="/static/js/core/theme_ui.js?v=173"></script>
+  <script src="/static/js/sidebar/tree_filter.js?v=173"></script>
+  <script src="/static/js/canvas/labels.js?v=173"></script>
+  <script src="/static/js/canvas/edge_styling.js?v=173"></script>
+  <script src="/static/js/canvas/filter.js?v=173"></script>
+  <script src="/static/js/sidebar/sidebar.js?v=173"></script>
+  <script src="/static/js/sidebar/sidebar_provenance.js?v=173"></script>
+  <script src="/static/js/sidebar/sidebar_nav_history.js?v=173"></script>
+  <script src="/static/js/sidebar/sidebar_tag_picker.js?v=173"></script>
+  <script src="/static/js/sidebar/sidebar_cluster_inspector.js?v=173"></script>
+  <script src="/static/js/sidebar/sidebar_edge_inspector.js?v=173"></script>
+  <script src="/static/js/canvas/screen_dither.js?v=173"></script>
+  <script src="/static/js/canvas/dither_fx.js?v=173"></script>
+  <script src="/static/js/canvas/network_runtime.js?v=173"></script>
+  <script src="/static/js/modals/history_ui.js?v=173"></script>
+  <script src="/static/js/canvas/graph.js?v=173"></script>
+  <script src="/static/js/modals/projects_ui.js?v=173"></script>
+  <script src="/static/js/modals/pipeline_circuit.js?v=173"></script>
+  <script src="/static/js/core/skin_morph.js?v=173"></script>
+  <script src="/static/js/modals/settings_ui.js?v=173"></script>
+  <script src="/static/js/modals/pdf_drop.js?v=173"></script>
+  <script src="/static/js/sidebar/sidebar_resizer.js?v=173"></script>
+  <script src="/static/js/canvas/timeline.js?v=173"></script>
+  <script src="/static/js/core/actions.js?v=173"></script>
 </body>
 </html>
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

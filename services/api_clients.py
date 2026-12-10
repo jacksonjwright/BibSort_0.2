@@ -1,4 +1,4 @@
-import json
+﻿import json
 import re
 import ssl
 import urllib.parse
@@ -113,3 +113,4 @@ class ScholarlyAPIClients:
         url = f"{self.S2_BASE}/batch?fields={fields}"
         res = self.request_json(url, payload={"ids": clean_ids[:100]})
         return [item for item in (res or []) if isinstance(item, dict) and item.get("paperId")]
+

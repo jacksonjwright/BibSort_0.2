@@ -1,8 +1,8 @@
-import json
+﻿import json
 import urllib.request
 from pathlib import Path
 
-OUT_PATH = Path(__file__).resolve().parent.parent / "core" / "mesh_descriptors.json"
+OUT_PATH = Path(__file__).resolve().parent.parent / "data" / "taxonomies" / "mesh_descriptors.json"
 
 CANDIDATE_URLS = [
     "https://nlmpubs." + "nlm.nih.gov" + "/projects/mesh/MESH_FILES/asciimesh/d2026.bin",
@@ -95,3 +95,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

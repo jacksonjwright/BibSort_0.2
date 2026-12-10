@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+﻿from fastapi import APIRouter
 from pydantic import BaseModel
 
 from core.library_io import LibraryIO
@@ -145,4 +145,76 @@ def mutate_stance(req: StanceMutationRequest):
         manual_stance=req.manual_stance,
         rationale=req.rationale,
     )
+    return {"status": "updated", "graph": GraphBuilderService.build_graph_payload(db)}
+
+
+class HealMetadataRequest(BaseModel):
+    source_id: str
+    new_doi: str = ""
+    new_title: str = ""
+    new_authors: str = ""
+    new_year: str = ""
+
+@router.post("/curate/heal-doi")
+def apply_suggested_metadata_heal(req: HealMetadataRequest):
+    _, db = require_active_db()
+    settings = db.get_all_settings()
+    enricher = OnlineEnrichmentService(mailto=settings.get("contact_email", "bibsort-user@example.com"))
+    with db._tx():
+        row = db.conn.execute("SELECT * FROM sources WHERE id = ?", (req.source_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Source not found")
+        target_doi = req.new_doi.strip() or row["doi"] or ""
+        target_title = req.new_title.strip() or row["title"] or ""
+        hydrated = enricher.hydrate_metadata(
+            doi=target_doi,
+            title=target_title,
+            authors=req.new_authors.strip() or row["authors"] or "",
+            year=req.new_year.strip() or row["year"] or "",
+            abstract="",
+            citation_count=int(row["citation_count"] or 0),
+        )
+        db.conn.execute(
+            "UPDATE sources SET doi = ?, title = ?, authors = ?, year = ?, abstract = ?, citation_count = ? WHERE id = ?",
+            (
+                hydrated["doi"] or target_doi,
+                hydrated["title"] or target_title,
+                hydrated["authors"] or row["authors"],
+                hydrated["year"] or row["year"],
+                hydrated["abstract"] or row["abstract"],
+                max(int(row["citation_count"] or 0), int(hydrated["citation_count"] or 0)),
+                req.source_id,
+            ),
+        )
+    return {"status": "healed", "graph": GraphBuilderService.build_graph_payload(db)}
+
+
+
+class UpdateSourceMetadataRequest(BaseModel):
+    source_id: str
+    title: str = ""
+    authors: str = ""
+    year: str = ""
+    doi: str = ""
+    abstract: str = ""
+
+@router.post("/curate/update-source")
+def update_source_metadata(req: UpdateSourceMetadataRequest):
+    _, db = require_active_db()
+    with db._tx():
+        row = db.conn.execute("SELECT * FROM sources WHERE id = ?", (req.source_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Source not found")
+        clean_doi = re.sub(r"^https?://(dx\.)?doi\.org/", "", req.doi.strip(), flags=re.I)
+        db.conn.execute(
+            "UPDATE sources SET title = ?, authors = ?, year = ?, doi = ?, abstract = ? WHERE id = ?",
+            (
+                req.title.strip() or row["title"],
+                req.authors.strip() or row["authors"],
+                req.year.strip(),
+                clean_doi,
+                req.abstract.strip(),
+                req.source_id,
+            ),
+        )
     return {"status": "updated", "graph": GraphBuilderService.build_graph_payload(db)}

@@ -162,3 +162,64 @@ window.addEventListener("DOMContentLoaded", () => {
   openProjectModal();
 });
 
+
+
+window.openSuggestionsModal = function (items) {
+  const listEl = document.getElementById("suggestions-list");
+  if (!listEl) return;
+  const arr = items || window._discoveredSuggestions || [];
+  listEl.innerHTML = arr.length === 0
+    ? `<div class="muted">No missing papers discovered in this sync pass.</div>`
+    : arr.map((it, idx) => `<div class="edge-stance-card" style="padding:8px;margin-bottom:8px;">
+        <div style="font-weight:700;color:var(--text-bright);font-size:12px;">${escapeHtml(it.title || "Untitled")}</div>
+        <div class="muted" style="font-size:11px;">${escapeHtml(it.authors || "Unknown")} (${escapeHtml(it.year || "n.d.")}) · ${it.citation_count || 0} citations</div>
+        <div style="margin-top:5px;"><button type="button" class="btn btn-sm btn-primary" onclick="acceptSingleSuggestedPaper(${idx})">+ Add to Library</button></div>
+      </div>`).join("");
+  if (typeof openModal === "function") openModal("suggestions-modal");
+};
+window.acceptSingleSuggestedPaper = async function (idx) {
+  const item = (window._discoveredSuggestions || [])[idx];
+  if (!item) return;
+  const res = await fetch("/api/sources/add-suggested", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(item),
+  });
+  const data = await res.json();
+  if (res.ok && data.graph) {
+    window._discoveredSuggestions.splice(idx, 1);
+    applyGraphState(data.graph, false);
+    openSuggestionsModal(window._discoveredSuggestions);
+    showToast(`Added: ${item.title}`);
+  }
+};
+
+
+window.deleteSourceRecord = async function (sourceId, label = "") {
+  if (!sourceId) return false;
+  const display = label || sourceId;
+  if (!confirm(`Delete citation "${display}" from this project? (You can Undo with Ctrl+Z)`)) return false;
+  try {
+    const res = await fetch("/api/curate/delete-source", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ source_id: sourceId }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Delete failed");
+    if (window.activeSelectedNode === sourceId) {
+      window.activeSelectedNode = null;
+      if (window.network) window.network.unselectAll();
+      if (typeof renderSidebarMetadata === "function") renderSidebarMetadata(null);
+    }
+    if (data.graph) applyGraphState(data.graph, false);
+    if (window.activeInspectedTag && typeof renderSidebarClusterView === "function") {
+      renderSidebarClusterView(window.activeInspectedTag);
+    }
+    if (typeof showToast === "function") showToast(`Deleted citation: ${display}`, 4500);
+    return true;
+  } catch (err) {
+    if (typeof showToast === "function") showToast(`Delete error: ${err.message}`, 5000);
+    return false;
+  }
+};

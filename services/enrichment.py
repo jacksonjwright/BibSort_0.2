@@ -14,6 +14,14 @@ class OnlineEnrichmentService:
         self.clients = ScholarlyAPIClients(mailto=mailto)
 
     @staticmethod
+    def _titles_compatible(local_title: str, remote_title: str) -> bool:
+        a = set(re.findall(r"[a-z0-9]{4,}", (local_title or "").lower()))
+        b = set(re.findall(r"[a-z0-9]{4,}", (remote_title or "").lower()))
+        if not a or not b:
+            return True
+        return (len(a & b) / min(len(a), len(b))) >= 0.35
+
+    @staticmethod
     def _norm_title(title: str) -> str:
         return re.sub(r"[^a-z0-9]+", "", (title or "").lower())
 
@@ -66,10 +74,28 @@ class OnlineEnrichmentService:
         updated_count = 0
         linked_citations = 0
         candidate_pool: dict[str, dict] = {}
+        healing_suggestions: list[dict] = []
 
         for s in sources:
             cr = self.clients.fetch_crossref_work(doi=s["doi"] or "", title=s["title"])
             time.sleep(0.08)
+            if cr and (s["doi"] or "").strip() and s["title"]:
+                _chk_meta = self.clients.parse_crossref_metadata(cr)
+                if _chk_meta.get("title") and not self._titles_compatible(s["title"], _chk_meta["title"]):
+                    alt_cr = self.clients.fetch_crossref_work(doi="", title=s["title"])
+                    alt_meta = self.clients.parse_crossref_metadata(alt_cr) if alt_cr else {}
+                    valid_alt = alt_meta.get("title") and self._titles_compatible(s["title"], alt_meta["title"])
+                    healing_suggestions.append({
+                        "source_id": s["id"],
+                        "local_title": s["title"],
+                        "imported_doi": s["doi"] or "",
+                        "doi_resolves_to": _chk_meta["title"],
+                        "suggested_doi": alt_meta.get("doi") if valid_alt else "",
+                        "suggested_title": alt_meta.get("title") if valid_alt else s["title"],
+                        "suggested_authors": alt_meta.get("authors") if valid_alt else (s["authors"] or ""),
+                        "suggested_year": alt_meta.get("year") if valid_alt else (s["year"] or ""),
+                    })
+                    continue
             if not cr:
                 continue
 
@@ -238,6 +264,7 @@ class OnlineEnrichmentService:
         print(f"[ENRICH] Complete: updated={updated_count}, linked={linked_citations}, suggestions={len(sorted_cands)}")
         return {
             "records_enriched": updated_count,
+            "healing_suggestions": healing_suggestions,
             "directed_citations_linked": linked_citations,
             "hydrated_suggestions": sorted_cands,
         }
@@ -277,5 +304,8 @@ class OnlineEnrichmentService:
                 cand["citation_count"] = max(cand.get("citation_count", 0), int(item.get("citationCount") or 0))
                 cand["score"] += 2 if is_outgoing else 1
         return linked
+
+
+
 
 

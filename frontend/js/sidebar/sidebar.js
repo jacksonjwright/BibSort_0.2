@@ -45,9 +45,7 @@ function renderSidebarMetadata(nodeId) {
     ? `<span style="color:var(--text-bright);font-weight:700;">[PDF] ${escapeHtml(data.pdf_filename)}</span>`
     : `<label class="btn btn-sm btn-outline" style="cursor:pointer;">Attach &amp; Digest PDF <input type="file" accept=".pdf" hidden data-node="${escapeHtml(nodeId)}" onchange="attachPdfToExistingSource(this.dataset.node, this.files[0])" /></label>`;
 
-  const genaiSummaryBlock = data.generated_summary
-    ? `<div class="summary-box"><div class="meta-label" style="color:var(--text-bright);">GenAI Synthesis Summary</div>${escapeHtml(data.generated_summary)}</div>`
-    : "";
+  const genaiSummaryBlock = "";
 
   const abstractBlock = data.abstract
     ? `<div class="summary-box"><div class="meta-label">Original Abstract</div>${escapeHtml(data.abstract)}</div>`
@@ -132,8 +130,28 @@ function renderSidebarMetadata(nodeId) {
       </span>
       <button type="button" id="sidebar-claims-jump-badge" class="btn btn-sm btn-outline" style="padding:1px 7px;font-size:10.5px;" onclick="document.getElementById('sidebar-claims-provenance-host')?.scrollIntoView({behavior:'smooth'})">Claims (0)</button>
       <div style="display:flex;align-items:center;gap:6px;">
-        <button class="btn btn-sm btn-outline" data-node="${escapeHtml(nodeId)}" onclick="synthesizeSingleSource(this.dataset.node)" title="Generate GenAI synthesis from PDF or open-access text">[+] Synthesize</button>
+        
+        <button type="button" class="btn btn-sm btn-outline" style="padding:2px 7px;" onclick="toggleMetadataEditor()">Edit</button>
         ${pdfHtml}
+        <button type="button" class="btn btn-sm btn-outline" style="border-color:#ef4444;color:#ef4444;padding:2px 7px;" data-node="${escapeHtml(nodeId)}" data-title="${escapeHtml(data.title)}" onclick="deleteSourceRecord(this.dataset.node, this.dataset.title)" title="Delete this citation from project">Delete</button>
+      </div>
+    </div>
+
+        <div id="sidebar-meta-editor" class="hidden" style="margin-bottom:12px;padding:9px;background:var(--bg-elevated);border:1.5px solid var(--accent);">
+      <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:var(--accent);margin-bottom:6px;">Edit Citation Metadata</div>
+      <label class="field-label" style="font-size:10px;">Title</label>
+      <input type="text" id="edit-src-title" value="${escapeHtml(data.title || "")}" style="margin-bottom:6px;" />
+      <div style="display:grid;grid-template-columns:1.5fr 0.5fr;gap:6px;margin-bottom:6px;">
+        <div><label class="field-label" style="font-size:10px;">Authors</label><input type="text" id="edit-src-authors" value="${escapeHtml(data.authors || "")}" /></div>
+        <div><label class="field-label" style="font-size:10px;">Year</label><input type="text" id="edit-src-year" value="${escapeHtml(data.year || "")}" /></div>
+      </div>
+      <label class="field-label" style="font-size:10px;">DOI</label>
+      <input type="text" id="edit-src-doi" value="${escapeHtml(data.doi || "")}" placeholder="10.1038/..." style="margin-bottom:6px;" />
+      <label class="field-label" style="font-size:10px;">Abstract</label>
+      <textarea id="edit-src-abstract" rows="4" style="width:100%;font-size:11px;margin-bottom:7px;">${escapeHtml(data.abstract || "")}</textarea>
+      <div style="display:flex;gap:6px;">
+        <button type="button" class="btn btn-sm btn-primary" data-node="${escapeHtml(nodeId)}" onclick="saveEditedSourceMetadata(this.dataset.node)">Save Changes</button>
+        <button type="button" class="btn btn-sm btn-outline" onclick="toggleMetadataEditor(false)">Cancel</button>
       </div>
     </div>
 
@@ -149,7 +167,7 @@ function renderSidebarMetadata(nodeId) {
       <div style="color:var(--text-main);">${escapeHtml(data.year || "N/A")} &middot; ${doiHtml} &middot; <span class="muted">${impactLabel}</span></div>
     </div>
 
-    ${genaiSummaryBlock}
+    
     ${abstractBlock}
     ${quotesBlock}
 
@@ -201,3 +219,40 @@ function renderSidebarMetadata(nodeId) {
 
 
 
+
+
+
+
+window.toggleMetadataEditor = function (forceState = null) {
+  const box = document.getElementById("sidebar-meta-editor");
+  if (!box) return;
+  if (forceState === true) box.classList.remove("hidden");
+  else if (forceState === false) box.classList.add("hidden");
+  else box.classList.toggle("hidden");
+};
+
+window.saveEditedSourceMetadata = async function (sourceId) {
+  if (!sourceId) return;
+  const payload = {
+    source_id: sourceId,
+    title: document.getElementById("edit-src-title")?.value || "",
+    authors: document.getElementById("edit-src-authors")?.value || "",
+    year: document.getElementById("edit-src-year")?.value || "",
+    doi: document.getElementById("edit-src-doi")?.value || "",
+    abstract: document.getElementById("edit-src-abstract")?.value || "",
+  };
+  try {
+    const res = await fetch("/api/curate/update-source", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Save failed");
+    if (data.graph) applyGraphState(data.graph, false);
+    renderSidebarMetadata(sourceId);
+    if (typeof showToast === "function") showToast("Saved citation metadata changes (Undo available via Ctrl+Z).", 4000);
+  } catch (err) {
+    if (typeof showToast === "function") showToast(`Metadata save error: ${err.message}`, 5000);
+  }
+};
