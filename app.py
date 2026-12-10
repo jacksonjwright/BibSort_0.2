@@ -22,7 +22,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-MUTATING_PREFIXES = ("/api/curate/", "/api/pipeline/", "/api/suggestions/", "/api/sources/", "/api/ingest/")
+MUTATING_PREFIXES = ("/api/curate/", "/api/pipeline/", "/api/suggestions/", "/api/sources/", "/api/ingest/", "/api/settings")
 
 
 @app.middleware("http")
@@ -64,5 +64,6 @@ def serve_index():
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("app:app", host="127.0.0.1", port=8000, reload=True)
+
 
 

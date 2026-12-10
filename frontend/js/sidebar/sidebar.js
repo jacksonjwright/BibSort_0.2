@@ -177,7 +177,7 @@ const pdfHtml = `
 
     <div class="meta-block">
       <div class="meta-label">Author(s)</div>
-      <div style="color:var(--text-main);">${escapeHtml(data.authors)}</div>
+      <div style="color:var(--text-main);line-height:1.45;">${renderClickableAuthorsHtml(data.authors)}</div>
     </div>
 
     <div class="meta-block">
@@ -241,6 +241,7 @@ const pdfHtml = `
 
 
 window.toggleMetadataEditor = function (forceState = null) {
+  if (forceState === null && window.guardSingleClick && !window.guardSingleClick("meta-editor")) return;
   const box = document.getElementById("sidebar-meta-editor");
   if (!box) return;
   if (forceState === true) box.classList.remove("hidden");
@@ -320,4 +321,36 @@ window.removeSourceAttachment = async function (sourceId, storedName) {
   }
 };
 
+function renderClickableAuthorsHtml(rawAuthors) {
+  const str = String(rawAuthors || "Unknown").trim();
+  if (!str || str === "Unknown") return escapeHtml(str || "Unknown");
+  let list;
+  if (str.includes(";")) {
+    list = str.split(";").map((s) => s.trim()).filter(Boolean);
+  } else if (str.includes("&")) {
+    list = str.split("&").map((s) => s.trim()).filter(Boolean);
+  } else if (str.includes(",")) {
+    const parts = str.split(",").map((s) => s.trim()).filter(Boolean);
+    // If every comma-separated part has a space (e.g. "Carina Oehrn, Philip Starr"), split into individual authors
+    list = parts.length > 1 && parts.every((p) => p.includes(" ")) ? parts : [str];
+  } else {
+    list = [str];
+  }
+  return list.map((author) => {
+    const clean = author.replace(/\s+et\s+al\.?$/i, "").trim();
+    return `<span class="author-filter-link" data-author="${escapeHtml(clean)}" onclick="filterLibraryByAuthor(this.dataset.author)" title="Filter library by ${escapeHtml(clean)}" style="cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px;" onmouseenter="this.style.color='var(--accent)'" onmouseleave="this.style.color=''">${escapeHtml(author)}</span>`;
+  }).join("; ");
+}
+
+window.filterLibraryByAuthor = function (authorName) {
+  const input = document.getElementById("search-input");
+  const field = document.getElementById("search-field");
+  if (!input) return;
+  input.value = String(authorName || "").trim();
+  if (field && Array.from(field.options).some((o) => o.value === "authors")) {
+    field.value = "authors";
+  }
+  if (typeof executeCombinedFilter === "function") executeCombinedFilter();
+  if (typeof showToast === "function") showToast(`Filtered by author: ${input.value}`, 2500);
+};
 

@@ -109,6 +109,24 @@ function buildFloatingLabels() {
       if (typeof setSingleTreeTag === "function") {
         setSingleTreeTag(rawTag);
       }
+      updateFloatingLabelVisualStates(window.selectedTreeTags || new Set());
+    };
+
+    div.oncontextmenu = function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (window.selectedTreeTags && window.selectedTreeTags.has(rawTag)) {
+        window.selectedTreeTags.delete(rawTag);
+        if (window.activeInspectedTag === rawTag) {
+          const remaining = [...window.selectedTreeTags];
+          window.activeInspectedTag = remaining.length > 0 ? remaining[remaining.length - 1] : null;
+          if (typeof renderSidebarClusterView === "function") renderSidebarClusterView(window.activeInspectedTag);
+        }
+        if (typeof syncTreeCheckboxes === "function") syncTreeCheckboxes();
+        if (typeof updateTreeTriggerLabel === "function") updateTreeTriggerLabel();
+        updateFloatingLabelVisualStates(window.selectedTreeTags);
+        if (typeof executeCombinedFilter === "function") executeCombinedFilter();
+      }
     };
 
     div.onmouseenter = function () {
@@ -281,14 +299,14 @@ function slideFloatingOverlayLabels() {
 }
 
 function ensureNodeAuthorOverlay() {
-  const host = document.getElementById("left-pane");
+  const host = document.getElementById("canvas-stage") || document.getElementById("left-pane");
   if (!host) return null;
   let layer = document.getElementById("node-author-labels-layer");
   if (!layer) {
     layer = document.createElement("div");
     layer.id = "node-author-labels-layer";
     layer.style.position = "absolute";
-    layer.style.top = "46px";
+    layer.style.top = host.id === "canvas-stage" ? "0" : "46px";
     layer.style.left = "0";
     layer.style.right = "0";
     layer.style.bottom = "0";
@@ -427,6 +445,9 @@ window.addEventListener("mouseup", () => {
   }
   updateFloatingLabelVisualStates(window.selectedTreeTags || new Set());
 });
+
+
+
 
 
 

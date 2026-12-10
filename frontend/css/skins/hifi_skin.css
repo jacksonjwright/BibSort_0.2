@@ -95,5 +95,6 @@ html[data-ui-skin="hifi"] .floating-cluster-label {
 
 
 
-html[data-ui-skin="hifi"] #active-project-btn { width: 112px !important; min-width: 112px !important; max-width: 112px !important; display: inline-block !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; }
+html[data-ui-skin="hifi"] #active-project-btn { width: 94px !important; min-width: 94px !important; max-width: 94px !important; display: inline-block !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; }
+
 

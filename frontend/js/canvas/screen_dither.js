@@ -173,18 +173,16 @@
     dctx.putImageData(outImg, 0, 0);
   };
 
-  function startDitherLoop() {
-    function frame() {
-      window.renderFullScreenDither();
-      requestAnimationFrame(frame);
-    }
-    requestAnimationFrame(frame);
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", startDitherLoop);
-  } else {
-    startDitherLoop();
-  }
+window.scheduleFullScreenDither = function () {
+    if (window._ditherRafPending) return;
+    window._ditherRafPending = true;
+    requestAnimationFrame(() => {
+      window._ditherRafPending = false;
+      if (typeof window.renderFullScreenDither === "function") {
+        window.renderFullScreenDither();
+      }
+    });
+  };
 })();
+
 

@@ -404,3 +404,12 @@ window.setTreePrefixWeight = async function (prefix, val) {
   }
 };
 
+window.toggleOntologyTreeWeights = function (e) {
+  if (e) e.stopPropagation();
+  window.showOntologyTreeWeights = !window.showOntologyTreeWeights;
+  const btn = document.getElementById("btn-tree-weights");
+  if (btn) btn.style.fontWeight = window.showOntologyTreeWeights ? "700" : "";
+  if (typeof buildOntologyTree === "function") buildOntologyTree(window.graphState?.all_tags || []);
+};
+
+

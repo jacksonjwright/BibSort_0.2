@@ -158,7 +158,7 @@
     }
 
     // Dashed ring around hovered/selected node
-    const focusId = window._hoveredNodeId || window.activeSelectedNode;
+    const focusId = window.activeSelectedNode;
     if (focusId && !String(focusId).startsWith("physics_anchor_")) {
       const pos = window.network.getPositions([focusId])[focusId];
       const nodeObj = window.visNodes.get(focusId);
@@ -217,6 +217,7 @@
     requestAnimationFrame(step);
   };
 })();
+
 
 
 

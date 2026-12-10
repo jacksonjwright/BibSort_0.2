@@ -1,4 +1,43 @@
-﻿window._lastSuggestions = [];
+﻿window._uiClickDebounceMap = new Map();
+window.guardSingleClick = function (key, windowMs = 260) {
+  const now = performance.now();
+  const last = window._uiClickDebounceMap.get(key) || 0;
+  if (now - last < windowMs) return false;
+  window._uiClickDebounceMap.set(key, now);
+  return true;
+};
+
+// Global capture-phase duplicate-event guard: blocks accidental double-fire clicks/changes
+// on the exact same UI element within 260ms across buttons, labels, dropdowns, and cards.
+(function installGlobalClickDeduplicator() {
+  if (window._globalClickDedupInstalled) return;
+  window._globalClickDedupInstalled = true;
+  let lastX = -999;
+  let lastY = -999;
+  let lastTs = 0;
+
+  document.addEventListener("click", (e) => {
+    const raw = e.target;
+    if (!raw || !raw.closest) return;
+    // Never interfere with native <select> dropdowns, range sliders, or text inputs
+    if (raw.closest("select") || (raw.tagName === "INPUT" && (raw.type === "range" || raw.type === "text" || raw.type === "search" || raw.type === "number"))) {
+      return;
+    }
+    const target = raw.closest("button, a, label, summary, .floating-cluster-label, .edge-stance-card, [onclick]");
+    if (!target) return;
+    const now = performance.now();
+    const sameSpot = Math.abs((e.clientX || 0) - lastX) <= 6 && Math.abs((e.clientY || 0) - lastY) <= 6;
+    if (sameSpot && (now - lastTs) < 250) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      return;
+    }
+    lastX = e.clientX || 0;
+    lastY = e.clientY || 0;
+    lastTs = now;
+  }, true);
+})();
+window._lastSuggestions = [];
 
 function showToast(msg, durationMs = 3500) {
   const el = document.getElementById("status-toast");
@@ -9,9 +48,30 @@ function showToast(msg, durationMs = 3500) {
   window._toastTimer = setTimeout(() => el.classList.add("hidden"), durationMs);
 }
 
+window._topModalZ = 1200;
+
+function bringModalToFront(backdropEl) {
+  if (!backdropEl) return;
+  window._topModalZ = (window._topModalZ || 1200) + 1;
+  backdropEl.style.zIndex = String(window._topModalZ);
+}
+
 function openModal(id) {
   const el = document.getElementById(id);
-  if (el) el.classList.remove("hidden");
+  if (!el) return;
+  el.classList.remove("hidden");
+  bringModalToFront(el);
+  const card = el.querySelector(".modal-card");
+  if (card && !card.dataset.positioned) {
+    requestAnimationFrame(() => {
+      const rect = card.getBoundingClientRect();
+      const left = Math.max(16, Math.round((window.innerWidth - rect.width) * 0.5));
+      const top = Math.max(54, Math.round((window.innerHeight - rect.height) * 0.42));
+      card.style.left = `${left}px`;
+      card.style.top = `${top}px`;
+      card.dataset.positioned = "1";
+    });
+  }
 }
 
 function closeModal(id) {
@@ -223,3 +283,11 @@ window.deleteSourceRecord = async function (sourceId, label = "") {
     return false;
   }
 };
+
+
+
+
+
+
+
+

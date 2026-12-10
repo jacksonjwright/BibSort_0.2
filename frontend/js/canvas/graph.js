@@ -148,6 +148,7 @@ function applyGraphState(payload, fitCamera = true) {
     const toRemoveEdges = window.visEdges.getIds().filter((id) => !incomingEdgeIds.has(id));
     if (toRemoveEdges.length) window.visEdges.remove(toRemoveEdges);
     window.visEdges.update(cleanEdges);
+    if (window.network) window.network.startSimulation();
 
     if (fitCamera) window.network.fit({ animation: true });
   }
@@ -168,6 +169,7 @@ function applyGraphState(payload, fitCamera = true) {
   });
   if (typeof refreshHistoryButtons === "function") refreshHistoryButtons();
 }
+
 
 
 

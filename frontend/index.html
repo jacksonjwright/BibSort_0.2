@@ -8,24 +8,27 @@
   <link rel="preconnect" href="https://gstatic.com" crossorigin />
   <link href="https://googleapis.com" rel="stylesheet" />
   <script src="/static/js/vendor/vis-network.min.js"></script>
-  <link rel="stylesheet" href="/static/css/style.css?v=189" />
-  <link rel="stylesheet" href="/static/css/components.css?v=189" />
-  <link rel="stylesheet" href="/static/css/skins/hifi_skin.css?v=189" />
-  <link rel="stylesheet" href="/static/css/skins/papercraft_skin.css?v=189" />
-  <link rel="stylesheet" href="/static/css/layout_dock.css?v=189" />
+  <link rel="stylesheet" href="/static/css/style.css?v=236" />
+  <link rel="stylesheet" href="/static/css/components.css?v=236" />
+  <link rel="stylesheet" href="/static/css/skins/hifi_skin.css?v=236" />
+  <link rel="stylesheet" href="/static/css/skins/papercraft_skin.css?v=236" />
+  <link rel="stylesheet" href="/static/css/layout_dock.css?v=236" />
 </head>
 <body>
   <div id="dashboard-wrapper">
     <div id="left-pane">
       <div id="filter-bar">
         <div class="bar-group">
-          <button class="btn btn-primary" id="active-project-btn" onclick="openProjectModal()" title="Switch or Create Project" style="width:112px;min-width:112px;max-width:112px;display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;"><span id="active-project-label">Select Project</span></button>
-
-          <button class="btn btn-outline" onclick="openOntologyModal()" title="Configure &amp; Run 4-Axis Ontology Pipeline">[ONTOLOGY]</button>
+          <span id="project-sources-group" style="display:inline-flex;align-items:stretch;gap:0;">
+            <button class="btn btn-primary" id="active-project-btn" onclick="openProjectModal()" title="Switch or Create Project" style="width:94px;min-width:94px;max-width:94px;display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;border-top-right-radius:0;border-bottom-right-radius:0;margin-right:0;"><span id="active-project-label">Select Project</span></button>
+            <button class="btn btn-outline" id="btn-batch-pdfs" onclick="triggerBatchPdfPicker()" title="Add .ris, .bib, .csv, .json, or .pdf files to this project" style="border-top-left-radius:0;border-bottom-left-radius:0;border-left:none;margin-left:0;">+ Sources</button>
+          </span>
+          <input type="file" id="batch-pdf-input" accept=".ris,.bib,.json,.csv,.pdf" multiple class="hidden" onchange="uploadPdfBatchFiles(this.files)" />
+          <button class="btn btn-primary" onclick="openExportModal()">[SAVE]</button>
         </div>
 
         <div class="bar-group bar-divider">
-          <select id="search-field" onchange="executeCombinedFilter()">
+          <select id="search-field" onchange="executeCombinedFilter()" style="width:82px;min-width:82px;max-width:82px;padding-left:4px;padding-right:4px;">
             <option value="all">All Fields</option>
             <option value="authors">Author(s)</option>
             <option value="title">Title</option>
@@ -35,7 +38,7 @@
           <input type="text" id="search-input" oninput="executeCombinedFilter()" placeholder="Filter library..." />
         </div>
 
-        <div class="bar-group bar-divider physics-strip">
+        <div class="bar-group bar-divider physics-strip" id="physics-and-history-group" style="display:inline-flex;align-items:center;gap:10px;flex-wrap:nowrap;">
           <div class="slider-cell">
             <div class="slider-meta"><span>Gravity</span><span id="val-gravity">-100</span></div>
             <input type="range" id="physics-gravity" min="-1000" max="-30" value="-100" step="10" oninput="adjustNetworkPhysicsRuntime()" />
@@ -48,7 +51,7 @@
             <div class="slider-meta"><span>Dampen</span><span id="val-damping">0.55</span></div>
             <input type="range" id="physics-damping" min="10" max="100" value="55" step="5" oninput="adjustNetworkPhysicsRuntime()" />
           </div>
-          <div class="slider-cell" id="timeline-hud" style="min-width:130px;">
+          <div class="slider-cell" id="timeline-hud" style="width:96px;min-width:96px;max-width:96px;">
             <div class="slider-meta"><span>Years</span><span id="timeline-year-label" style="cursor:pointer;white-space:nowrap;" onclick="resetTimelineFilter()" title="Click to reset full year range">1990—2026</span></div>
             <div class="dual-range-wrap">
               <div class="dual-range-track"></div>
@@ -57,23 +60,18 @@
               <input type="range" id="timeline-max-slider" min="1990" max="2026" value="2026" oninput="onTimelineRangeInput('max')" />
             </div>
           </div>
-          <button type="button" class="btn btn-sm btn-outline" id="timeline-play-btn" onclick="toggleTimelinePlay()" title="Play chronological evolution inside selected year range" style="padding:3px 7px;white-space:nowrap;">▶ Play</button>
-        </div>
-
-
-        <div class="bar-group bar-divider">
-          <button class="btn btn-outline" onclick="openSettingsModal()" title="Display Themes, Stance Layers & GenAI Configuration">[SETTINGS]</button>
-          <button class="btn btn-outline" id="btn-undo" onclick="performUndo()" title="Undo last edit (Ctrl+Z)" disabled>Undo</button>
-          <button class="btn btn-outline" id="btn-redo" onclick="performRedo()" title="Redo last edit (Ctrl+Y)" disabled>Redo</button>
-                    <button class="btn btn-outline" id="btn-batch-pdfs" onclick="triggerBatchPdfPicker()" title="Add .ris, .bib, .csv, .json, or .pdf files to this project">+ Add Sources</button>
-          <input type="file" id="batch-pdf-input" accept=".ris,.bib,.json,.csv,.pdf" multiple class="hidden" onchange="uploadPdfBatchFiles(this.files)" />
-          <button class="btn btn-primary" onclick="openExportModal()">[SAVE]</button>
+        
+          <span style="border-left:1px solid var(--border-hard);padding-left:10px;display:inline-flex;align-items:center;"><span id="undo-redo-group"><button class="btn btn-outline" id="btn-undo" onclick="performUndo()" title="Undo last edit (Ctrl+Z)" disabled>Undo</button><button class="btn btn-outline" id="btn-redo" onclick="performRedo()" title="Redo last edit (Ctrl+Y)" disabled>Redo</button></span></span>
         </div>
       </div>
 
-      <div id="mynetwork"></div>
-      <div id="cluster-floating-labels-layer"></div>
-      <div id="status-toast" class="hidden"></div>
+      <div id="left-workspace-row" style="flex:1 1 auto;min-height:0;display:flex;flex-direction:row;position:relative;overflow:hidden;">
+        <div id="canvas-stage" style="flex:1 1 auto;min-width:0;height:100%;position:relative;">
+          <div id="mynetwork"></div>
+          <div id="cluster-floating-labels-layer"></div>
+          <div id="status-toast" class="hidden"></div>
+        </div>
+      </div>
     </div>
 
     <aside id="right-sidebar" style="display:flex;flex-direction:column;overflow:hidden;">
@@ -84,6 +82,7 @@
             <span id="tree-trigger-text" class="muted" style="font-size:10.5px;">0/0</span>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-shrink:0;">
+            <button class="btn-link" id="btn-tree-weights" onclick="toggleOntologyTreeWeights(event)">Weights</button>
             <button class="btn-link" id="btn-tree-sort" onclick="toggleOntologyTreeSort(event)">Sort: A-Z</button>
             <button class="btn-link" onclick="clearOntologyTreeSelection(event)">Clear</button>
           </div>
@@ -94,9 +93,7 @@
            style="flex:0 0 6px;cursor:row-resize;background:var(--bg-elevated);border-top:1px solid var(--border-hard);border-bottom:1px solid var(--border-hard);display:flex;align-items:center;justify-content:center;user-select:none;">
         <span style="width:28px;height:2px;background:var(--border-hard);display:block;opacity:0.75;"></span>
       </div>
-      <div id="sidebar-content" style="flex:1 1 auto;min-height:80px;overflow-y:auto;">
-        <div class="empty-state">Select a branch above or click a node/edge on the canvas to inspect records.</div>
-      </div>
+      <div id="sidebar-inspector-dock" style="flex:1 1 auto;min-height:80px;display:flex;flex-direction:column;background:var(--bg-panel);overflow:hidden;"><div id="sidebar-inspector-header" class="tree-popover-header" style="flex:0 0 auto;height:36px;min-height:36px;display:flex;justify-content:space-between;align-items:center;padding:0 10px;box-sizing:border-box;"><span style="font-weight:700;">Inspector</span></div><div id="sidebar-content" style="flex:1 1 auto;min-height:0;overflow-y:auto;"><div class="empty-state">Select a branch above or click a node/edge on the canvas to inspect records.</div></div></div>
     </aside>
   </div>
 
@@ -141,7 +138,7 @@
     <div class="modal-card modal-sm">
       <div class="modal-header">
         <h3>[SETTINGS] Display, Layers &amp; Configure</h3>
-        <button class="close-btn" onclick="closeModal('settings-modal')">[X]</button>
+        
       </div>
       <!-- TAB 1: Appearance, Theme Dropdown & Stance Layers -->
       <div id="settings-tab-display" class="modal-body">
@@ -232,7 +229,7 @@
     <div class="modal-card modal-sm">
       <div class="modal-header">
         <h3>[ONTOLOGY] 4-Axis Pipeline Circuit</h3>
-        <button class="close-btn" onclick="closeModal('ontology-modal')">[X]</button>
+        
       </div>
 <div class="modal-body">
         <div style="margin-bottom:8px;">
@@ -354,34 +351,46 @@
     </div>
   </div>
 
-  <script src="/static/js/core/visual_config.js?v=189"></script>
-  <script src="/static/js/core/theme_palettes.js?v=189"></script>
-  <script src="/static/js/core/theme_ui.js?v=189"></script>
-  <script src="/static/js/sidebar/tree_filter.js?v=189"></script>
-  <script src="/static/js/canvas/labels.js?v=189"></script>
-  <script src="/static/js/canvas/edge_styling.js?v=189"></script>
-  <script src="/static/js/canvas/filter.js?v=189"></script>
-  <script src="/static/js/sidebar/sidebar.js?v=189"></script>
-  <script src="/static/js/sidebar/sidebar_provenance.js?v=189"></script>
-  <script src="/static/js/sidebar/sidebar_nav_history.js?v=189"></script>
-  <script src="/static/js/sidebar/sidebar_tag_picker.js?v=189"></script>
-  <script src="/static/js/sidebar/sidebar_cluster_inspector.js?v=189"></script>
-  <script src="/static/js/sidebar/sidebar_edge_inspector.js?v=189"></script>
-  <script src="/static/js/canvas/screen_dither.js?v=189"></script>
-  <script src="/static/js/canvas/dither_fx.js?v=189"></script>
-  <script src="/static/js/canvas/network_runtime.js?v=189"></script>
-  <script src="/static/js/modals/history_ui.js?v=189"></script>
-  <script src="/static/js/canvas/graph.js?v=189"></script>
-  <script src="/static/js/modals/projects_ui.js?v=189"></script>
-  <script src="/static/js/modals/pipeline_circuit.js?v=189"></script>
-  <script src="/static/js/core/skin_morph.js?v=189"></script>
-  <script src="/static/js/modals/settings_ui.js?v=189"></script>
-  <script src="/static/js/modals/pdf_drop.js?v=189"></script>
-  <script src="/static/js/sidebar/sidebar_resizer.js?v=189"></script>
-  <script src="/static/js/canvas/timeline.js?v=189"></script>
-  <script src="/static/js/core/actions.js?v=189"></script>
+  <script src="/static/js/core/visual_config.js?v=236"></script>
+  <script src="/static/js/core/theme_palettes.js?v=236"></script>
+  <script src="/static/js/core/theme_ui.js?v=236"></script>
+  <script src="/static/js/sidebar/tree_filter.js?v=236"></script>
+  <script src="/static/js/canvas/labels.js?v=236"></script>
+  <script src="/static/js/canvas/edge_styling.js?v=236"></script>
+  <script src="/static/js/canvas/filter.js?v=236"></script>
+  <script src="/static/js/sidebar/sidebar.js?v=236"></script>
+  <script src="/static/js/sidebar/sidebar_provenance.js?v=236"></script>
+  <script src="/static/js/sidebar/sidebar_nav_history.js?v=236"></script>
+  <script src="/static/js/sidebar/sidebar_tag_picker.js?v=236"></script>
+  <script src="/static/js/sidebar/sidebar_cluster_inspector.js?v=236"></script>
+  <script src="/static/js/sidebar/sidebar_edge_inspector.js?v=236"></script>
+  <script src="/static/js/canvas/screen_dither.js?v=236"></script>
+  <script src="/static/js/canvas/dither_fx.js?v=236"></script>
+  <script src="/static/js/canvas/network_runtime.js?v=236"></script>
+  <script src="/static/js/modals/history_ui.js?v=236"></script>
+  <script src="/static/js/canvas/graph.js?v=236"></script>
+  <script src="/static/js/modals/projects_ui.js?v=236"></script>
+  <script src="/static/js/modals/pipeline_circuit.js?v=236"></script>
+  <script src="/static/js/core/skin_morph.js?v=236"></script>
+  <script src="/static/js/modals/settings_ui.js?v=236"></script>
+  <script src="/static/js/modals/pdf_drop.js?v=236"></script>
+  <script src="/static/js/sidebar/sidebar_resizer.js?v=236"></script>
+  <script src="/static/js/canvas/timeline.js?v=236"></script>
+  <script src="/static/js/core/panel_dock.js?v=236"></script>
+  <script src="/static/js/core/actions.js?v=236"></script>
 </body>
 </html>
+
+
+
+
+
+
+
+
+
+
+
 
 
 

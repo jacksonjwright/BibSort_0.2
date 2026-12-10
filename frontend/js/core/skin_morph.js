@@ -67,26 +67,5 @@
       }
     }
   };
-// Fire .btn actions immediately on first press (pointerdown) instead of waiting for button rebound (mouseup)
-  let _lastInstantBtn = null;
-  let _lastInstantTs = 0;
-
-  document.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0) return;
-    const btn = e.target.closest("button.btn, button.close-btn");
-    if (!btn || btn.disabled) return;
-    if (btn.type === "submit") return;
-    _lastInstantBtn = btn;
-    _lastInstantTs = performance.now();
-    btn.click();
-  }, true);
-
-  document.addEventListener("click", (e) => {
-    const btn = e.target.closest("button.btn, button.close-btn");
-    if (btn && btn === _lastInstantBtn && (performance.now() - _lastInstantTs) < 450) {
-      _lastInstantBtn = null;
-      e.stopImmediatePropagation();
-      e.preventDefault();
-    }
-  }, true);
 })();
+

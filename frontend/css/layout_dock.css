@@ -8,3 +8,108 @@
     .dual-range-wrap input[type="range"] { position: absolute; left: 0; width: 100%; height: 14px; margin: 0; padding: 0; background: transparent; pointer-events: none; -webkit-appearance: none; appearance: none; }
     .dual-range-wrap input[type="range"]::-webkit-slider-thumb { pointer-events: auto; -webkit-appearance: none; width: 11px; height: 11px; border-radius: 50%; background: var(--accent); border: 1px solid var(--bg-main); cursor: pointer; position: relative; z-index: 3; }
     .dual-range-wrap input[type="range"]::-moz-range-thumb { pointer-events: auto; width: 11px; height: 11px; border-radius: 50%; background: var(--accent); border: 1px solid var(--bg-main); cursor: pointer; position: relative; z-index: 3; }
+
+#top-bar, #filter-bar { flex-wrap: wrap !important; justify-content: center !important; row-gap: 4px !important; }
+#btn-batch-pdfs { white-space: nowrap !important; flex-shrink: 0 !important; }
+#cluster-floating-labels-layer { z-index: 6 !important; }
+
+/* Floating, non-blocking, draggable popup windows */
+.modal-backdrop {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  pointer-events: none !important;
+}
+.modal-backdrop .modal-card {
+  pointer-events: auto !important;
+  position: fixed;
+  margin: 0 !important;
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.42), var(--shadow-pixel);
+}
+.modal-backdrop .modal-header {
+  cursor: move;
+  user-select: none;
+}
+
+/* Unified symmetric Left & Right Docks + Edge-Resizable Floating Panels */
+#left-snap-dropzone, #right-snap-dropzone {
+  position: fixed; top: 0; width: 350px; height: 100vh;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  pointer-events: none; z-index: 1190; display: none;
+}
+#left-snap-dropzone { left: 0; border-right: 2px dashed var(--accent); }
+#right-snap-dropzone { right: 0; border-left: 2px dashed var(--accent); }
+
+#left-dock-sidebar {
+  position: relative; flex: 0 0 350px; width: 350px; max-width: 42vw; height: 100vh;
+  background: var(--bg-panel); border-right: 1px solid var(--border-hard) !important;
+  display: flex; flex-direction: column; z-index: 35; overflow: visible;
+}
+#left-dock-sidebar.hidden { display: none !important; }
+#left-dock-content { flex: 1 1 auto; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+
+/* Any panel docked on the LEFT: borderless inner card + scrollbar on LEFT edge (nearest left screen edge) */
+#left-dock-content .dockable-panel {
+  position: relative !important; left: auto !important; top: auto !important;
+  width: 100% !important; max-width: 100% !important; height: auto !important; max-height: none !important;
+  margin: 0 !important; border: none !important; outline: none !important; box-shadow: none !important; border-radius: 0 !important;
+  display: flex !important; flex-direction: column !important; min-height: 90px; overflow: hidden;
+}
+#left-dock-content .dockable-panel .panel-scroll-body {
+  flex: 1 1 auto !important; overflow-y: auto !important; max-height: none !important; direction: rtl;
+}
+#left-dock-content .dockable-panel .panel-scroll-body > * { direction: ltr; }
+
+/* Any panel docked on the RIGHT: borderless inner card + scrollbar on RIGHT edge (nearest right screen edge) */
+#right-sidebar .dockable-panel {
+  position: relative !important; left: auto !important; top: auto !important;
+  width: 100% !important; max-width: 100% !important; height: auto !important; max-height: none !important;
+  margin: 0 !important; border: none !important; outline: none !important; box-shadow: none !important; border-radius: 0 !important;
+  display: flex !important; flex-direction: column !important; min-height: 90px; overflow: hidden;
+}
+#right-sidebar .dockable-panel .panel-scroll-body {
+  flex: 1 1 auto !important; overflow-y: auto !important; max-height: none !important; direction: ltr;
+}
+
+/* Floating state for any undocked panel (no heavy pixel block shadow; clean elevation) */
+.panel-floating {
+  position: fixed !important;
+  margin: 0 !important;
+  border: 1px solid var(--border-hard) !important;
+  background: var(--bg-panel) !important;
+  z-index: 1260 !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+.panel-floating .panel-scroll-body {
+  flex: 1 1 auto !important;
+  overflow-y: auto !important;
+  max-height: none !important;
+  direction: ltr !important;
+}
+.panel-resize-edge { position: absolute; z-index: 20; }
+
+html[data-ui-skin] .modal-header,
+.modal-header,
+.tree-popover-header {
+  background: var(--paper-soft-fill, var(--bg-elevated)) !important;
+  padding: 0 10px !important;
+  min-height: 36px;
+  border-bottom: 1px solid var(--border-hard) !important;
+}
+html[data-ui-skin] .modal-header h3,
+.modal-header h3 {
+  font-family: inherit !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+  color: var(--text-main) !important;
+  margin: 0 !important;
+}
+#sidebar-toggle-tab {
+  border: 1px solid var(--border-hard) !important;
+  border-right: none !important;
+  box-shadow: none !important;
+}

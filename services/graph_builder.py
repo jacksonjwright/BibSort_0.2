@@ -201,11 +201,15 @@ class GraphBuilderService:
         for sid, meta in metadata_registry.items():
             for t in meta["tags"]:
                 if t in cluster_anchors:
+                    tw = cls.compute_tag_weight(t, axis_weights)
+                    if tw <= 0.0:
+                        continue
                     anchor_edges.append({
                         "id": f"anchor_edge::{sid}::{t}",
                         "from": sid,
                         "to": f"physics_anchor_{t.lstrip('#')}",
-                        "length": 40,
+                        "length": max(18, round(95.0 / max(tw, 0.15))),
+                        "springConstant": round(min(0.18, 0.03 * tw), 4),
                         "color": {"color": "rgba(0,0,0,0)"},
                         "physics": True,
                         "is_anchor_edge": True,
@@ -237,12 +241,14 @@ class GraphBuilderService:
                         visible_edges.append(cls._format_edge(a, b, shared, None, axis_weights))
 
         all_tree_tags = {"#Meta:Attachments" if t == "#Meta:PDF_Available" else t for t in all_tree_tags}
+        tag_weights_map = {t: round(cls.compute_tag_weight(t, axis_weights), 2) for t in all_tree_tags}
         return {
             "nodes": nodes,
             "edges": visible_edges + anchor_edges,
             "metadata": metadata_registry,
             "palette": palette,
             "all_tags": sorted(list(all_tree_tags)),
+            "tag_weights": tag_weights_map,
             "floating_tags": sorted(list(cluster_anchors)),
             "hidden_tags": sorted(list(hidden_tags)),
             "settings": settings,
@@ -268,6 +274,7 @@ class GraphBuilderService:
             "stance_rationale": (rec or {}).get("stance_rationale", ""),
             "is_anchor_edge": False,
         }
+
 
 
 

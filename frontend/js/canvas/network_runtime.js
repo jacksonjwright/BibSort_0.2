@@ -47,12 +47,49 @@
     if (typeof renderDitheredNodes === "function") {
       renderDitheredNodes(ctx);
     }
+    if (typeof scheduleFullScreenDither === "function") {
+      scheduleFullScreenDither();
+    }
     if (typeof slideFloatingOverlayLabels === "function") {
       slideFloatingOverlayLabels();
     }
   });
 
   window.network.on("viewChanged", slideFloatingOverlayLabels);
+
+  window.network.on("oncontext", (params) => {
+    if (params.event && typeof params.event.preventDefault === "function") {
+      params.event.preventDefault();
+    }
+    const domPt = params.pointer && params.pointer.DOM;
+    if (!domPt) return;
+    const hitNode = window.network.getNodeAt(domPt);
+    if (hitNode && String(hitNode) === String(window.activeSelectedNode)) {
+      window.activeSelectedNode = null;
+      window.network.unselectAll();
+      if (typeof renderSidebarMetadata === "function") renderSidebarMetadata(null);
+      if (typeof executeCombinedFilter === "function") executeCombinedFilter();
+      return;
+    }
+    const hitEdge = !hitNode ? window.network.getEdgeAt(domPt) : null;
+    if (hitEdge && String(hitEdge) === String(window.activeInspectedEdgeId)) {
+      window.activeInspectedEdgeId = null;
+      window.network.unselectAll();
+      if (typeof renderSidebarMetadata === "function") renderSidebarMetadata(null);
+      if (typeof executeCombinedFilter === "function") executeCombinedFilter();
+      return;
+    }
+    if (!hitNode && !hitEdge) {
+      const searchEl = document.getElementById("search-input");
+      const fieldEl = document.getElementById("search-field");
+      if (searchEl && searchEl.value.trim().length > 0) {
+        searchEl.value = "";
+        if (fieldEl) fieldEl.value = "all";
+        if (typeof executeCombinedFilter === "function") executeCombinedFilter();
+        if (typeof showToast === "function") showToast("Cleared library filter.", 2000);
+      }
+    }
+  });
 }
 
 window._physicsTarget = { grav: -100, dist: 140, damp: 0.55, maxVel: 14 };
@@ -120,6 +157,11 @@ function adjustNetworkPhysicsRuntime() {
 
   window._physicsRampRaf = requestAnimationFrame(stepPhysicsRamp);
 }
+
+
+
+
+
 
 
 
