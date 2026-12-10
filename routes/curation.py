@@ -1,4 +1,5 @@
-﻿from fastapi import APIRouter
+﻿import re
+from fastapi import APIRouter
 from pydantic import BaseModel
 
 from core.library_io import LibraryIO
@@ -218,3 +219,20 @@ def update_source_metadata(req: UpdateSourceMetadataRequest):
             ),
         )
     return {"status": "updated", "graph": GraphBuilderService.build_graph_payload(db)}
+
+class DeleteSourceRequest(BaseModel):
+    source_id: str
+
+
+@router.post("/curate/delete-source")
+def delete_curated_source(req: DeleteSourceRequest):
+    _, db = require_active_db()
+    with db._tx():
+        db.conn.execute("DELETE FROM source_tags WHERE source_id = ?", (req.source_id,))
+        db.conn.execute("DELETE FROM source_claims WHERE source_id = ?", (req.source_id,))
+        db.conn.execute("DELETE FROM source_nlp WHERE source_id = ?", (req.source_id,))
+        db.conn.execute("DELETE FROM edges WHERE source_from = ? OR source_to = ?", (req.source_id, req.source_id))
+        db.conn.execute("DELETE FROM sources WHERE id = ?", (req.source_id,))
+    return {"status": "deleted", "graph": GraphBuilderService.build_graph_payload(db)}
+
+

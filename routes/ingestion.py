@@ -67,7 +67,7 @@ async def upload_and_digest_pdf(source_id: str = Form(""), file: UploadFile = Fi
             "pdf_filename": pdf_name,
         })
 
-    db.set_source_tag(target_id, "#Meta:PDF_Available", origin="imported", is_active=True)
+    db.set_source_tag(target_id, "#Meta:Attachments", origin="imported", is_active=True)
 
     settings = db.get_all_settings()
     provider_name = settings.get("nlp_provider", "llm_bridge")
@@ -157,7 +157,7 @@ async def upload_pdfs_batch(files: list[UploadFile] = File(...)):
             })
             created_count += 1
 
-        db.set_source_tag(target_id, "#Meta:PDF_Available", origin="imported", is_active=True)
+        db.set_source_tag(target_id, "#Meta:Attachments", origin="imported", is_active=True)
 
         body_text = parsed.get("body_text") or ""
         citations_extracted += CitationContextExtractor.extract_and_link_citations(db, target_id, body_text)
@@ -270,3 +270,74 @@ async def ingest_sources_batch(files: list[UploadFile] = File(...)):
         "citations_extracted": pdf_res.get("citations_extracted", 0),
         "graph": GraphBuilderService.build_graph_payload(db),
     }
+
+
+from fastapi.responses import FileResponse
+
+@router.get("/projects/active/files/{filename:path}")
+def serve_project_attachment(filename: str):
+    bundle_dir, _ = require_active_db()
+    target = (bundle_dir / "pdfs" / Path(filename).name).resolve()
+    if not target.exists() or target.parent != (bundle_dir / "pdfs").resolve():
+        raise HTTPException(status_code=404, detail="Attachment not found")
+    return FileResponse(target)
+
+@router.post("/sources/{source_id:path}/attachments/upload")
+async def upload_source_attachment(source_id: str, file: UploadFile = File(...)):
+    bundle_dir, db = require_active_db()
+    row = db.conn.execute("SELECT * FROM sources WHERE id = ?", (source_id,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Source not found")
+    suffix = Path(file.filename or "doc.pdf").suffix or ".pdf"
+    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+        tmp.write(await file.read())
+        tmp_path = Path(tmp.name)
+    try:
+        stored_name = workspace.attach_pdf_to_project(bundle_dir, tmp_path, dest_filename=file.filename or f"attachment{suffix}")
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+    rec = dict(row)
+    manifest = json.loads(rec.get("strata_manifest_json") or "{}") if rec.get("strata_manifest_json") else {}
+    atts = list(manifest.get("attachments") or [])
+    if rec.get("pdf_filename") and not any(a.get("stored_name") == rec["pdf_filename"] for a in atts):
+        atts.insert(0, {"stored_name": rec["pdf_filename"], "display_name": rec["pdf_filename"]})
+    atts.append({"stored_name": stored_name, "display_name": file.filename or stored_name})
+    manifest["attachments"] = atts
+    db.save_strata_manifest(source_id, manifest)
+
+    if not rec.get("pdf_filename") and suffix.lower() == ".pdf":
+        rec["pdf_filename"] = stored_name
+        db.upsert_source(rec)
+        db.set_source_tag(source_id, "#Meta:Attachments", origin="imported", is_active=True)
+
+    return {"status": "attached", "attachments": atts, "graph": GraphBuilderService.build_graph_payload(db)}
+
+class RemoveAttachmentRequest(BaseModel):
+    stored_name: str
+
+@router.post("/sources/{source_id:path}/attachments/remove")
+def remove_source_attachment(source_id: str, req: RemoveAttachmentRequest):
+    _, db = require_active_db()
+    row = db.conn.execute("SELECT * FROM sources WHERE id = ?", (source_id,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Source not found")
+    rec = dict(row)
+    manifest = json.loads(rec.get("strata_manifest_json") or "{}") if rec.get("strata_manifest_json") else {}
+    atts = list(manifest.get("attachments") or [])
+    if rec.get("pdf_filename") and not any(a.get("stored_name") == rec["pdf_filename"] for a in atts):
+        atts.insert(0, {"stored_name": rec["pdf_filename"], "display_name": rec["pdf_filename"]})
+    atts = [a for a in atts if a.get("stored_name") != req.stored_name]
+    manifest["attachments"] = atts
+    db.save_strata_manifest(source_id, manifest)
+
+    if rec.get("pdf_filename") == req.stored_name:
+        next_pdf = next((a["stored_name"] for a in atts if a["stored_name"].lower().endswith(".pdf")), "")
+        rec["pdf_filename"] = next_pdf
+        db.upsert_source(rec)
+        if not next_pdf:
+            db.conn.execute("DELETE FROM source_tags WHERE source_id = ? AND tag = '#Meta:Attachments'", (source_id,))
+            db.conn.commit()
+
+    return {"status": "removed", "attachments": atts, "graph": GraphBuilderService.build_graph_payload(db)}
+

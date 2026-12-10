@@ -73,6 +73,7 @@ class OnlineEnrichmentService:
 
         updated_count = 0
         linked_citations = 0
+        edges_before = db.conn.execute("SELECT COUNT(*) FROM edges WHERE is_directed_citation = 1").fetchone()[0]
         candidate_pool: dict[str, dict] = {}
         healing_suggestions: list[dict] = []
 
@@ -82,18 +83,20 @@ class OnlineEnrichmentService:
             if cr and (s["doi"] or "").strip() and s["title"]:
                 _chk_meta = self.clients.parse_crossref_metadata(cr)
                 if _chk_meta.get("title") and not self._titles_compatible(s["title"], _chk_meta["title"]):
-                    alt_cr = self.clients.fetch_crossref_work(doi="", title=s["title"])
-                    alt_meta = self.clients.parse_crossref_metadata(alt_cr) if alt_cr else {}
-                    valid_alt = alt_meta.get("title") and self._titles_compatible(s["title"], alt_meta["title"])
+                    lookup = self.clients.find_best_doi_by_title_author(s["title"], s["authors"] or "") or {}
+                    alt_meta = lookup.get("best") or {}
+                    closest_matches = [c for c in (lookup.get("closest") or []) if (c.get("doi") or "").lower() != (s["doi"] or "").lower()]
+                    valid_alt = bool(alt_meta.get("doi"))
                     healing_suggestions.append({
                         "source_id": s["id"],
                         "local_title": s["title"],
                         "imported_doi": s["doi"] or "",
-                        "doi_resolves_to": _chk_meta["title"],
+                        "doi_resolves_to": re.sub(r"<[^>]+>", "", _chk_meta["title"]),
                         "suggested_doi": alt_meta.get("doi") if valid_alt else "",
                         "suggested_title": alt_meta.get("title") if valid_alt else s["title"],
                         "suggested_authors": alt_meta.get("authors") if valid_alt else (s["authors"] or ""),
                         "suggested_year": alt_meta.get("year") if valid_alt else (s["year"] or ""),
+                        "closest_matches": closest_matches,
                     })
                     continue
             if not cr:
@@ -261,7 +264,9 @@ class OnlineEnrichmentService:
                         cand["abstract"] = parsed["abstract"]
                     cand["citation_count"] = max(cand.get("citation_count", 0), parsed["citation_count"])
 
-        print(f"[ENRICH] Complete: updated={updated_count}, linked={linked_citations}, suggestions={len(sorted_cands)}")
+        edges_after = db.conn.execute("SELECT COUNT(*) FROM edges WHERE is_directed_citation = 1").fetchone()[0]
+        linked_citations = max(0, edges_after - edges_before)
+        print(f"[ENRICH] Complete: updated={updated_count}, new_edges={linked_citations} (total_edges={edges_after}), suggestions={len(sorted_cands)}")
         return {
             "records_enriched": updated_count,
             "healing_suggestions": healing_suggestions,
@@ -304,6 +309,12 @@ class OnlineEnrichmentService:
                 cand["citation_count"] = max(cand.get("citation_count", 0), int(item.get("citationCount") or 0))
                 cand["score"] += 2 if is_outgoing else 1
         return linked
+
+
+
+
+
+
 
 
 

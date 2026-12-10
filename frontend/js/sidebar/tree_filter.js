@@ -198,7 +198,7 @@ function buildOntologyTree(allTags) {
     });
   });
 
-  const AXIS_ORDER = { Type: 0, Domain: 1, Method: 2, Subject: 3 };
+  const AXIS_ORDER = { Type: 0, Domain: 1, Method: 2, Topic: 3, Subject: 4, Meta: 5 };
 
   function renderLevel(nodeMap, depth = 0) {
     const keys = Object.keys(nodeMap).sort((a, b) => {
@@ -232,19 +232,33 @@ function buildOntologyTree(allTags) {
         ? "margin-left:auto;padding:1px 6px;border:1px solid #86efac;background:#dcfce7;color:#15803d;font-size:10px;font-weight:700;cursor:pointer;"
         : "margin-left:auto;padding:1px 6px;border:1px solid var(--border-dim);background:var(--bg-input);color:var(--text-muted);font-size:10px;font-weight:600;cursor:pointer;";
 
-      const hideBtn = `<button type="button" style="${pillStyle}"
+const hideBtn = `<button type="button" style="${pillStyle}"
         title="${isHidden ? "Restore tag/branch to graph weights" : "Hide tag/branch from graph weights"}"
         data-prefix="${escapeHtml(item._prefix)}"
         onclick="toggleHideTreePrefix(event, this.dataset.prefix, ${!isHidden})">${isHidden ? "Restore" : "Hide"}</button>`;
 
+      const savedMap = (() => {
+        try { return JSON.parse(window.graphState?.settings?.axis_weights || "{}"); } catch (_) { return {}; }
+      })();
+      const isMetaItem = item._prefix === "#Meta" || item._prefix.startsWith("#Meta:");
+      const curWeight = savedMap[item._prefix] !== undefined ? Number(savedMap[item._prefix]) : (isMetaItem ? 0.0 : 1.0);
+      const weightSlider = `<span onclick="event.stopPropagation()" style="display:inline-flex;align-items:center;gap:3px;margin-left:4px;flex-shrink:0;" title="Customize graph weight for ${escapeHtml(item._prefix)}">
+        <input type="range" min="0" max="3" step="0.1" value="${curWeight}"
+               style="width:44px;margin:0;cursor:pointer;"
+               oninput="this.nextElementSibling.textContent = Number(this.value).toFixed(1) + 'x'"
+               onchange="setTreePrefixWeight('${escapeHtml(item._prefix)}', Number(this.value))" />
+        <span style="font-family:var(--font-mono);font-size:9.5px;color:var(--accent);width:26px;text-align:right;">${curWeight.toFixed(1)}x</span>
+      </span>`;
+
       if (hasChildren) {
         return `
           <details class="tree-branch" ${depth === 0 ? "open" : ""}>
-            <summary class="tree-branch-row" style="display:flex;align-items:center;gap:6px;${isHidden ? "opacity:0.5;" : ""}">
+            <summary class="tree-branch-row" style="display:flex;align-items:center;gap:5px;${isHidden ? "opacity:0.5;" : ""}">
               <input type="checkbox" class="tree-branch-cb" data-prefix="${escapeHtml(item._prefix)}"
                      onclick="event.stopPropagation()"
                      onchange="toggleBranchSelection(this.dataset.prefix, this.checked)" />
-              <span class="tree-branch-title" style="flex:1;${isHidden ? "text-decoration:line-through;" : ""}">${escapeHtml(prettyName)}${countBadge}</span>
+              <span class="tree-branch-title" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${isHidden ? "text-decoration:line-through;" : ""}">${escapeHtml(prettyName)}${countBadge}</span>
+              ${weightSlider}
               ${hideBtn}
             </summary>
             <div class="tree-children">${renderLevel(item._children, depth + 1)}</div>
@@ -253,12 +267,13 @@ function buildOntologyTree(allTags) {
       }
 
       return `
-        <div class="tree-leaf-row" style="display:flex;align-items:center;gap:6px;${isHidden ? "opacity:0.5;" : ""}">
+        <div class="tree-leaf-row" style="display:flex;align-items:center;gap:5px;${isHidden ? "opacity:0.5;" : ""}">
           <input type="checkbox" class="tree-leaf-cb" data-tag="${escapeHtml(item._prefix)}"
                  onchange="toggleSingleTreeTag(this.dataset.tag)" />
           <span class="tree-dot" style="background:${color};"></span>
-          <span style="flex:1;cursor:pointer;${isHidden ? "text-decoration:line-through;" : ""}"
+          <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;${isHidden ? "text-decoration:line-through;" : ""}"
                 onclick="toggleSingleTreeTag('${escapeHtml(item._prefix)}')">${escapeHtml(prettyName)}${countBadge}</span>
+          ${weightSlider}
           ${hideBtn}
         </div>
       `;
@@ -333,3 +348,59 @@ document.addEventListener("click", (e) => {
     });
   });
 })();
+
+window.toggleAxisWeightsDrawer = function () {
+  window._axisWeightsDrawerOpen = !window._axisWeightsDrawerOpen;
+  const el = document.getElementById("axis-weights-drawer");
+  if (el) el.classList.toggle("hidden", !window._axisWeightsDrawerOpen);
+};
+
+window.saveAxisWeights = async function (overrideObj = null) {
+  const weights = overrideObj || {
+    Type: Number(document.getElementById("aw-slider-Type")?.value ?? 1.0),
+    Domain: Number(document.getElementById("aw-slider-Domain")?.value ?? 1.0),
+    Method: Number(document.getElementById("aw-slider-Method")?.value ?? 1.0),
+    Topic: Number(document.getElementById("aw-slider-Topic")?.value ?? 1.0),
+  };
+  try {
+    const res = await fetch("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ settings: { axis_weights: JSON.stringify(weights), rebuild: false } }),
+    });
+    const data = await res.json();
+    if (res.ok && data.graph) {
+      applyGraphState(data.graph, false);
+      if (typeof showToast === "function") showToast("Updated ontology axis weights.", 3000);
+    }
+  } catch (err) {
+    if (typeof showToast === "function") showToast(`Axis weight error: ${err.message}`, 4500);
+  }
+};
+
+window.resetAxisWeights = function () {
+  saveAxisWeights({ Type: 1.0, Domain: 1.0, Method: 1.0, Topic: 1.0 });
+};
+
+window.setTreePrefixWeight = async function (prefix, val) {
+  let savedMap = {};
+  try {
+    savedMap = JSON.parse(window.graphState?.settings?.axis_weights || "{}");
+  } catch (_) {}
+  savedMap[prefix] = Number(val);
+  try {
+    const res = await fetch("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ settings: { axis_weights: JSON.stringify(savedMap), rebuild: false } }),
+    });
+    const data = await res.json();
+    if (res.ok && data.graph) {
+      applyGraphState(data.graph, false);
+      if (typeof showToast === "function") showToast(`Weight for ${prefix.replace(/^#/, "")} set to ${Number(val).toFixed(1)}x`, 2500);
+    }
+  } catch (err) {
+    if (typeof showToast === "function") showToast(`Weight error: ${err.message}`, 4000);
+  }
+};
+

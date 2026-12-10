@@ -94,6 +94,47 @@ class ScholarlyAPIClients:
             if items:
                 return items[0]
         return None
+    def find_best_doi_by_title_author(self, title: str, authors: str = "") -> dict:
+        clean_t = (title or "").strip()
+        if not clean_t:
+            return {"best": None, "closest": []}
+        first_author = re.split(r"[,;&]", (authors or "").strip())[0].strip()
+        params = {"query.title": clean_t, "rows": 5}
+        if first_author and first_author.lower() != "unknown":
+            params["query.author"] = first_author
+        data = self.request_json(f"{self.CROSSREF_BASE}?{urllib.parse.urlencode(params)}")
+        items = (data or {}).get("message", {}).get("items", []) if isinstance(data, dict) else []
+        candidates = [self.parse_crossref_metadata(it) for it in items if isinstance(it, dict)]
+
+        oa_data = self.request_json(f"https://api.openalex.org/works?{urllib.parse.urlencode({'search': clean_t, 'per-page': 5})}")
+        for w in (oa_data or {}).get("results", []) if isinstance(oa_data, dict) else []:
+            oa_doi = re.sub(r"^https?://(dx\.)?doi\.org/", "", (w.get("doi") or "").strip(), flags=re.I)
+            oa_title = re.sub(r"<[^>]+>", "", (w.get("title") or "")).strip()
+            oa_authors = ", ".join((a.get("author") or {}).get("display_name", "") for a in (w.get("authorships") or [])[:6] if (a.get("author") or {}).get("display_name")) or "Unknown"
+            if oa_doi and oa_title:
+                candidates.append({"doi": oa_doi, "title": oa_title, "authors": oa_authors, "year": str(w.get("publication_year") or ""), "abstract": "", "citation_count": int(w.get("cited_by_count") or 0)})
+
+        t_words = set(re.findall(r"[a-z0-9]{4,}", clean_t.lower()))
+        last_name = re.split(r"[,;\s]+", first_author.lower())[0] if first_author else ""
+        scored, seen_dois = [], set()
+        for c in candidates:
+            c_doi = (c.get("doi") or "").lower().strip()
+            if not c_doi or c_doi in seen_dois:
+                continue
+            c_words = set(re.findall(r"[a-z0-9]{4,}", (c.get("title") or "").lower()))
+            if not t_words or not c_words:
+                continue
+            jaccard = len(t_words & c_words) / len(t_words | c_words)
+            if jaccard < 0.25:
+                continue
+            seen_dois.add(c_doi)
+            author_ok = (not last_name or last_name == "unknown" or last_name in (c.get("authors") or "").lower())
+            scored.append((jaccard, author_ok, c))
+        scored.sort(key=lambda x: (x[0] + (0.08 if x[1] else 0.0) - (0.06 if (x[2].get("doi") or "").startswith(("10.1101/", "10.21203/", "10.48550/")) else 0.0)), reverse=True)
+        top_list = [dict(x[2], score=round(x[0], 2)) for x in scored[:3]]
+        best = scored[0][2] if (scored and scored[0][0] >= 0.72 and scored[0][1]) else None
+        return {"best": best, "closest": top_list}
+
 
     def fetch_s2_batch(self, dois: list[str]) -> list[dict]:
         """Resolves up to 100 DOIs in one POST request including citationCount."""
@@ -113,4 +154,9 @@ class ScholarlyAPIClients:
         url = f"{self.S2_BASE}/batch?fields={fields}"
         res = self.request_json(url, payload={"ids": clean_ids[:100]})
         return [item for item in (res or []) if isinstance(item, dict) and item.get("paperId")]
+
+
+
+
+
 

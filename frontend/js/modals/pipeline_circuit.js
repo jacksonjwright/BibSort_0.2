@@ -60,7 +60,7 @@
     const card = (key, title, desc, badgeOverride = null, disabled = false) => {
       const on = Boolean(st[key]);
       const badge = badgeOverride || (on ? "ON" : "OFF");
-      const bCol = badgeOverride === "NO KEY" ? "#eab308" : (on ? "var(--accent)" : "var(--text-muted)");
+      const bCol = badgeOverride === "NO KEY" ? "#b45309" : (on ? "var(--accent)" : "var(--text-muted)");
       return `<div onclick="toggleCircuitModule('${key}')" style="padding:5px 7px;margin-top:4px;background:${on ? "var(--bg-elevated)" : "var(--bg-input)"};border:1.5px solid ${on ? "var(--accent)" : "var(--border-dim)"};opacity:${disabled ? 0.45 : (on ? 1 : 0.72)};cursor:${disabled ? "not-allowed" : "pointer"};display:flex;align-items:center;justify-content:space-between;gap:6px;">
         <div style="min-width:0;"><div style="font-size:10px;font-weight:700;color:var(--text-bright);">${title}</div><div style="font-size:9px;color:var(--text-muted);line-height:1.25;">${desc}</div></div>
         <span style="font-size:8.5px;font-weight:700;color:${bCol};border:1px solid ${bCol};padding:1px 5px;flex-shrink:0;">${badge}</span></div>`;
@@ -77,12 +77,16 @@
 
     const heals = window._healingSuggestions || [];
     if (heals.length > 0) {
-      host.innerHTML += `<div style="margin-bottom:8px;padding:7px 8px;background:var(--bg-elevated);border:1.5px solid #eab308;">
-        <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#eab308;margin-bottom:4px;">Suggested Metadata Healing Edits (${heals.length})</div>
+      host.innerHTML += `<div style="margin-bottom:8px;padding:7px 8px;background:var(--bg-elevated);border:1.5px solid #b45309;">
+        <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#b45309;margin-bottom:4px;">Suggested Metadata Healing Edits (${heals.length})</div>
         ${heals.map((item, idx) => `<div style="border-top:1px dashed var(--border-dim);padding-top:6px;margin-top:6px;font-size:10.5px;">
           <div style="font-weight:700;color:var(--text-bright);">${escapeHtml(item.local_title)}</div>
-          <div class="muted">Imported DOI <a href="https://doi.org/${encodeURI(item.imported_doi)}" target="_blank" rel="noopener" style="color:#eab308;text-decoration:underline;cursor:pointer;"><code>${escapeHtml(item.imported_doi)}</code> ↗</a> points to: <i>${escapeHtml(item.doi_resolves_to)}</i></div>
-          ${item.suggested_doi ? `<div style="color:var(--accent);margin-top:3px;">Suggested DOI: <a href="https://doi.org/${encodeURI(item.suggested_doi)}" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline;cursor:pointer;"><code>${escapeHtml(item.suggested_doi)}</code> ↗</a> (${escapeHtml(item.suggested_title || "")})</div>` : `<div class="muted" style="margin-top:3px;">No high-confidence auto-match found.</div>`}
+          <div class="muted">Imported DOI <a href="https://doi.org/${encodeURI(item.imported_doi)}" target="_blank" rel="noopener" style="color:#b45309;text-decoration:underline;cursor:pointer;"><code>${escapeHtml(item.imported_doi)}</code> ↗</a> points to: <i>${escapeHtml(item.doi_resolves_to)}</i></div>
+          ${item.suggested_doi
+            ? `<div style="color:var(--accent);margin-top:3px;">Suggested DOI: <a href="https://doi.org/${encodeURI(item.suggested_doi)}" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline;cursor:pointer;"><code>${escapeHtml(item.suggested_doi)}</code> ↗</a> (${escapeHtml(item.suggested_title || "")})</div>`
+            : ((item.closest_matches || []).length > 0
+                ? `<div style="margin-top:4px;padding:4px 6px;background:var(--bg-main);border:1px solid var(--border-dim);"><div style="font-size:9.5px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Closest Matches:</div>${item.closest_matches.map((cm, cIdx) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:2px 0;border-top:1px dotted var(--border-dim);font-size:10px;"><div style="min-width:0;"><a href="https://doi.org/${encodeURI(cm.doi)}" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline;"><code>${escapeHtml(cm.doi)}</code> ↗</a> · <span style="color:var(--text-bright);">${escapeHtml(cm.title)}</span> <span class="muted">(${escapeHtml(cm.year || "n.d.")})</span></div><button type="button" class="btn btn-sm btn-outline" style="padding:0 6px;font-size:9.5px;flex-shrink:0;" onclick="applyClosestMatch(${idx}, ${cIdx})">Use This</button></div>`).join("")}</div>`
+                : `<div class="muted" style="margin-top:3px;">No close title matches found online.</div>`)}
           <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:5px;">
             ${item.suggested_doi ? `<button type="button" class="btn btn-sm btn-primary" style="padding:1px 7px;font-size:10px;" onclick="applyHealingSuggestion(${idx})">Apply Fix</button>` : ""}
             <button type="button" class="btn btn-sm btn-outline" style="padding:1px 7px;font-size:10px;" onclick="editHealingSourceInSidebar(${idx})">Edit Record</button>
@@ -98,6 +102,16 @@
     }
   };
 
+  window.applyClosestMatch = async function (idx, cIdx) {
+    const item = (window._healingSuggestions || [])[idx];
+    const cm = item && (item.closest_matches || [])[cIdx];
+    if (!item || !cm) return;
+    item.suggested_doi = cm.doi;
+    item.suggested_title = cm.title;
+    item.suggested_authors = cm.authors;
+    item.suggested_year = cm.year;
+    await window.applyHealingSuggestion(idx);
+  };
   window.applyHealingSuggestion = async function (idx) {
     const item = (window._healingSuggestions || [])[idx];
     if (!item) return;
@@ -258,6 +272,12 @@
     }
   };
 })();
+
+
+
+
+
+
 
 
 

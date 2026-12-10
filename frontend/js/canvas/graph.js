@@ -4,8 +4,47 @@ window.visNodes = null;
 window.visEdges = null;
 window.activeSelectedNode = null;
 
+function _computeNodeDataFingerprint(m) {
+  if (!m) return "";
+  return JSON.stringify([
+    m.title || "",
+    m.authors || "",
+    m.year || "",
+    m.doi || "",
+    m.abstract || "",
+    m.quotes || "",
+    m.pdf_filename || "",
+    m.citation_count || 0,
+    m.claim_count || 0,
+    (m.attachments || []).length,
+    [...(m.tags || [])].sort(),
+  ]);
+}
+
 function applyGraphState(payload, fitCamera = true) {
+  const prevMeta = window.graphState?.metadata || null;
+  const nextMeta = payload?.metadata || {};
+  const changedNodeIds = [];
+  if (prevMeta && !fitCamera) {
+    for (const [id, m] of Object.entries(nextMeta)) {
+      if (_computeNodeDataFingerprint(prevMeta[id]) !== _computeNodeDataFingerprint(m)) {
+        changedNodeIds.push(id);
+      }
+    }
+  }
   window.graphState = payload;
+  const totalRealNodes = Object.keys(nextMeta).length;
+  if (fitCamera && window._unreadEditedNodes) {
+    window._unreadEditedNodes.clear();
+  } else if (changedNodeIds.length > 0) {
+    const isFullRebuild = totalRealNodes >= 4 && changedNodeIds.length >= Math.floor(totalRealNodes * 0.70);
+    if (isFullRebuild) {
+      if (window._unreadEditedNodes) window._unreadEditedNodes.clear();
+      if (typeof registerNodeSpawns === "function") registerNodeSpawns(changedNodeIds, true);
+    } else if (typeof markNodesEditedBeacon === "function") {
+      markNodesEditedBeacon(changedNodeIds);
+    }
+  }
   if (typeof populateTagHighlighter === "function") {
     populateTagHighlighter(payload.all_tags || []);
   }
@@ -129,6 +168,7 @@ function applyGraphState(payload, fitCamera = true) {
   });
   if (typeof refreshHistoryButtons === "function") refreshHistoryButtons();
 }
+
 
 
 

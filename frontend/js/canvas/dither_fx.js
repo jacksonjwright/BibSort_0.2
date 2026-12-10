@@ -1,6 +1,7 @@
 ﻿(function () {
   window._hoveredNodeId = null;
   window._nodeSpawnTimestamps = new Map();
+  window._unreadEditedNodes = new Set();
 
   function getActivePalette() {
     const id = document.documentElement.getAttribute("data-theme") || "hm-10";
@@ -20,6 +21,43 @@
     });
     if (window.network) window.network.redraw();
   };
+
+  window.markNodesEditedBeacon = function (nodeIds) {
+    const activeId = window.activeSelectedNode ? String(window.activeSelectedNode) : null;
+    let added = false;
+    (nodeIds || []).forEach((id) => {
+      const sid = String(id);
+      if (sid.startsWith("physics_anchor_") || sid === activeId) return;
+      window._unreadEditedNodes.add(sid);
+      window._nodeSpawnTimestamps.set(sid, performance.now());
+      added = true;
+    });
+    if (added && window.network) window.network.redraw();
+  };
+
+  window.acknowledgeNodeBeacon = function (nodeId) {
+    if (!nodeId) return;
+    const sid = String(nodeId);
+    if (window._unreadEditedNodes.delete(sid)) {
+      window._nodeSpawnTimestamps.delete(sid);
+      if (window.network) window.network.redraw();
+    }
+  };
+
+  setInterval(() => {
+    if (!window.network || !window._unreadEditedNodes || window._unreadEditedNodes.size === 0) return;
+    if (window.activeSelectedNode) {
+      window._unreadEditedNodes.delete(String(window.activeSelectedNode));
+    }
+    if (window._unreadEditedNodes.size === 0) return;
+    const now = performance.now();
+    for (const sid of window._unreadEditedNodes) {
+      if (!window._nodeSpawnTimestamps.has(sid)) {
+        window._nodeSpawnTimestamps.set(sid, now);
+      }
+    }
+    window.network.redraw();
+  }, 2200);
 
   // Draws soft radial gradients behind nodes so the full-screen 8x8 Bayer shader quantizes them into organic 1-bit stipple fields
   window.renderDitherIllumination = function () {};
@@ -179,6 +217,7 @@
     requestAnimationFrame(step);
   };
 })();
+
 
 
 

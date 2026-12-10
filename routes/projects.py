@@ -86,7 +86,7 @@ async def create_project(
                     "abstract": parsed["abstract"],
                     "pdf_filename": pdf_name,
                 })
-                db.set_source_tag(rec_id, "#Meta:PDF_Available", origin="imported", is_active=True)
+                db.set_source_tag(rec_id, "#Meta:Attachments", origin="imported", is_active=True)
                 imported_count = 1
             else:
                 imported_count = LibraryIO.import_file(tmp_path, db)
@@ -226,6 +226,7 @@ def export_bundle(
         filename=f"{bundle_dir.stem}_export.zip",
         media_type="application/zip",
     )
+
 
 
 

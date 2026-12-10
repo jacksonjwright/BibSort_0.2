@@ -1,4 +1,5 @@
-﻿import math
+﻿import json
+import math
 import re
 from core.database import ProjectDatabase
 
@@ -9,9 +10,26 @@ class GraphBuilderService:
     DEFAULT_NODE_COLOR = "#64748b"
     UNWEIGHTED_PREFIXES = ("#Meta:", "#Medium:", "#Role_", "#Provenance:")
 
+    @classmethod
+    def compute_tag_weight(cls, tag: str, axis_weights: dict | None = None) -> float:
+        """Resolves exact tag or longest branch prefix multiplier (0.0x-3.0x) over baseline tier weights."""
+        aw = axis_weights or {}
+        if tag in aw:
+            return float(aw[tag])
+        parts = tag.split(":")
+        for k in range(len(parts) - 1, 0, -1):
+            pref = ":".join(parts[:k])
+            if pref in aw:
+                mult = float(aw[pref])
+                if tag.startswith(cls.UNWEIGHTED_PREFIXES):
+                    return mult
+                return cls._base_tag_weight(tag) * mult
+        if tag.startswith(cls.UNWEIGHTED_PREFIXES):
+            return 0.0
+        return cls._base_tag_weight(tag)
+
     @staticmethod
-    def compute_tag_weight(tag: str) -> float:
-        """Baseline 1.0-1.5 for Subject/Topic; logarithmic fractional weights for broader tiers."""
+    def _base_tag_weight(tag: str) -> float:
         depth = tag.count(":")
         if tag.startswith(("#Topic:", "#Subject:")):
             return 1.5 if depth >= 2 else 1.0
@@ -105,17 +123,23 @@ class GraphBuilderService:
         except Exception:
             pass
 
+        try:
+            axis_weights = json.loads(settings.get("axis_weights") or "{}")
+        except Exception:
+            axis_weights = {}
         nodes = []
         metadata_registry = {}
         cluster_anchors = set()
 
         for idx, s in enumerate(sources):
             sid = s["id"]
-            t_objs = list(source_tags.get(sid, []))
+            t_objs = [{"tag": "#Meta:Attachments" if t["tag"] == "#Meta:PDF_Available" else t["tag"], "origin": t["origin"]} for t in source_tags.get(sid, [])]
             if claims_counts.get(sid, 0) > 0:
-                t_objs.append({"tag": "#Provenance:Catalogued_Claims", "origin": "provenance"})
+                t_objs.append({"tag": "#Meta:Provenance:Catalogued_Claims", "origin": "provenance"})
+                all_tree_tags.add("#Meta:Provenance:Catalogued_Claims")
             if ("strata_manifest_json" in s.keys() and s["strata_manifest_json"]):
-                t_objs.append({"tag": "#Provenance:Workflow_DAG", "origin": "provenance"})
+                t_objs.append({"tag": "#Meta:Provenance:Workflow_DAG", "origin": "provenance"})
+                all_tree_tags.add("#Meta:Provenance:Workflow_DAG")
             tags_list = [t["tag"] for t in t_objs]
 
             node_color = cls._pick_primary_color(tags_list, palette)
@@ -125,7 +149,7 @@ class GraphBuilderService:
 
             for t in tags_list:
                 # Exclude #Meta:* and #Medium:* from physics anchors & floating labels
-                if t not in hidden_tags and not t.startswith(cls.UNWEIGHTED_PREFIXES):
+                if t not in hidden_tags and (not t.startswith(cls.UNWEIGHTED_PREFIXES) or cls.compute_tag_weight(t, axis_weights) > 0):
                     cluster_anchors.add(t)
 
             label = cls.format_citation_label(s["authors"], s["year"])
@@ -152,6 +176,7 @@ class GraphBuilderService:
                 "notes": s["notes"] or "",
                 "quotes": s["quotes"] or "",
                 "pdf_filename": s["pdf_filename"] or "",
+                "attachments": (json.loads(s["strata_manifest_json"]).get("attachments") if s["strata_manifest_json"] else None) or ([{"stored_name": s["pdf_filename"], "display_name": s["pdf_filename"]}] if s["pdf_filename"] else []),
                 "citation_count": ext_cits,
                 "local_citations": in_cits,
                 "tags": tags_list,
@@ -186,14 +211,18 @@ class GraphBuilderService:
                         "is_anchor_edge": True,
                     })
 
+        try:
+            axis_weights = json.loads(settings.get("axis_weights") or "{}")
+        except Exception:
+            axis_weights = {}
         visible_edges = []
         source_ids = [s["id"] for s in sources]
 
         for i in range(len(source_ids)):
             for j in range(i + 1, len(source_ids)):
                 a, b = source_ids[i], source_ids[j]
-                tags_a = {t for t in metadata_registry[a]["tags"] if not t.startswith(cls.UNWEIGHTED_PREFIXES)}
-                tags_b = {t for t in metadata_registry[b]["tags"] if not t.startswith(cls.UNWEIGHTED_PREFIXES)}
+                tags_a = {t for t in metadata_registry[a]["tags"] if not t.startswith(cls.UNWEIGHTED_PREFIXES) or cls.compute_tag_weight(t, axis_weights) > 0}
+                tags_b = {t for t in metadata_registry[b]["tags"] if not t.startswith(cls.UNWEIGHTED_PREFIXES) or cls.compute_tag_weight(t, axis_weights) > 0}
                 shared = sorted(list(tags_a.intersection(tags_b)))
 
                 ab_rec = stored_edges.get((a, b))
@@ -201,12 +230,13 @@ class GraphBuilderService:
 
                 if len(shared) >= min_shared or ab_rec or ba_rec:
                     if ab_rec:
-                        visible_edges.append(cls._format_edge(a, b, shared, ab_rec))
+                        visible_edges.append(cls._format_edge(a, b, shared, ab_rec, axis_weights))
                     if ba_rec:
-                        visible_edges.append(cls._format_edge(b, a, shared, ba_rec))
+                        visible_edges.append(cls._format_edge(b, a, shared, ba_rec, axis_weights))
                     if not ab_rec and not ba_rec:
-                        visible_edges.append(cls._format_edge(a, b, shared, None))
+                        visible_edges.append(cls._format_edge(a, b, shared, None, axis_weights))
 
+        all_tree_tags = {"#Meta:Attachments" if t == "#Meta:PDF_Available" else t for t in all_tree_tags}
         return {
             "nodes": nodes,
             "edges": visible_edges + anchor_edges,
@@ -218,10 +248,11 @@ class GraphBuilderService:
             "settings": settings,
         }
 
-    @staticmethod
-    def _format_edge(src: str, dst: str, shared_tags: list[str], rec: dict | None) -> dict:
+    @classmethod
+    def _format_edge(cls, src: str, dst: str, shared_tags: list[str], rec: dict | None, axis_weights: dict | None = None) -> dict:
         is_directed = bool(rec and rec.get("is_directed_citation"))
-        weight = max(len(shared_tags), 2 if is_directed else 1)
+        weighted_sum = sum(cls.compute_tag_weight(t, axis_weights) for t in shared_tags)
+        weight = max(round(weighted_sum, 2), 2.0 if is_directed else (0.1 if shared_tags else 1.0))
         return {
             "id": f"edge::{src}::{dst}",
             "from": src,
@@ -237,6 +268,15 @@ class GraphBuilderService:
             "stance_rationale": (rec or {}).get("stance_rationale", ""),
             "is_anchor_edge": False,
         }
+
+
+
+
+
+
+
+
+
 
 
 

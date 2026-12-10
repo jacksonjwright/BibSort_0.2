@@ -65,5 +65,6 @@ def test_graph_builder_payload(tmp_path: Path):
     db.replace_source_claims("src_a", [{"claim_text": "Diagnostic accuracy reached 88.2%", "metric_label": "accuracy", "metric_value": "88.2%"}])
     payload = GraphBuilderService.build_graph_payload(db)
     assert len(payload["nodes"]) == 1
-    assert "#Provenance:Catalogued_Claims" in payload["metadata"]["src_a"]["tags"]
+    assert "#Meta:Provenance:Catalogued_Claims" in payload["metadata"]["src_a"]["tags"]
+
 

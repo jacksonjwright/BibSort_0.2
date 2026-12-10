@@ -41,9 +41,30 @@ function renderSidebarMetadata(nodeId) {
     }
   }
 
-  const pdfHtml = data.pdf_filename
-    ? `<span style="color:var(--text-bright);font-weight:700;">[PDF] ${escapeHtml(data.pdf_filename)}</span>`
-    : `<label class="btn btn-sm btn-outline" style="cursor:pointer;">Attach &amp; Digest PDF <input type="file" accept=".pdf" hidden data-node="${escapeHtml(nodeId)}" onchange="attachPdfToExistingSource(this.dataset.node, this.files[0])" /></label>`;
+const atts = Array.isArray(data.attachments) && data.attachments.length > 0
+    ? data.attachments
+    : (data.pdf_filename ? [{ stored_name: data.pdf_filename, display_name: data.pdf_filename }] : []);
+const pdfHtml = `
+    <div style="position:relative;display:inline-flex;align-items:center;" onclick="event.stopPropagation()">
+      <label class="btn btn-sm btn-outline" style="padding:2px 7px;white-space:nowrap;cursor:pointer;margin:0;border-right:none;" title="Upload PDF or supplemental file">
+        Attachments (${atts.length})
+        <input type="file" hidden data-node="${escapeHtml(nodeId)}" onchange="uploadSourceAttachment(this.dataset.node, this.files[0])" />
+      </label>
+      <button type="button" class="btn btn-sm btn-outline" style="padding:2px 5px;margin:0;" onclick="toggleSidebarFilesMenu(event)" title="View or remove attached files">&#9662;</button>
+      <div id="sidebar-files-popover" class="hidden" style="position:absolute;right:0;top:calc(100% + 4px);width:260px;background:var(--bg-panel);border:1.5px solid var(--border-hard);box-shadow:var(--shadow-pixel);padding:8px;z-index:90;font-size:11px;">
+        <div style="font-size:9.5px;font-weight:700;text-transform:uppercase;color:var(--text-muted);margin-bottom:5px;">Attached Documents (${atts.length})</div>
+        ${atts.length === 0
+          ? `<div class="muted" style="margin-bottom:6px;">No files attached yet.</div>`
+          : atts.map((a) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:3px 0;border-top:1px dotted var(--border-dim);">
+              <a href="/api/projects/active/files/${encodeURIComponent(a.stored_name)}" target="_blank" rel="noopener" title="${escapeHtml(a.display_name || a.stored_name)}" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--accent);text-decoration:underline;">${escapeHtml(a.display_name || a.stored_name)}</a>
+              <button type="button" class="btn btn-sm btn-outline" style="padding:0 5px;font-size:10px;border-color:#ef4444;color:#ef4444;flex-shrink:0;" data-node="${escapeHtml(nodeId)}" data-stored="${escapeHtml(a.stored_name)}" onclick="removeSourceAttachment(this.dataset.node, this.dataset.stored)" title="Remove attachment">&times;</button>
+            </div>`).join("")}
+        <label class="btn btn-sm btn-primary full-width" style="display:block;text-align:center;margin-top:7px;cursor:pointer;">
+          + Upload File (PDF / Supp.)
+          <input type="file" hidden data-node="${escapeHtml(nodeId)}" onchange="uploadSourceAttachment(this.dataset.node, this.files[0])" />
+        </label>
+      </div>
+    </div>`;
 
   const genaiSummaryBlock = "";
 
@@ -51,9 +72,6 @@ function renderSidebarMetadata(nodeId) {
     ? `<div class="summary-box"><div class="meta-label">Original Abstract</div>${escapeHtml(data.abstract)}</div>`
     : "";
 
-  const quotesBlock = data.quotes
-    ? `<div class="summary-box"><div class="meta-label" style="color:var(--text-bright);">Key Empirical Quotes &amp; Findings</div><div style="white-space:pre-line;font-style:italic;">${escapeHtml(data.quotes)}</div></div>`
-    : "";
 
   const palette = window.graphState.palette || {};
   const visibleTags = (data.tags || []).filter((t) => !t.startsWith("#Meta:"));
@@ -96,9 +114,9 @@ function renderSidebarMetadata(nodeId) {
         const isCitedBy = Boolean(edge.is_directed_citation) && edge.to === nodeId;
         const dirBadge = isCiting ? "Cites ->" : (isCitedBy ? "<- Cited by" : "Shared Domain");
         const cardTint = isCiting
-          ? "background:color-mix(in srgb, var(--bg-panel) 84%, var(--accent) 16%);border-left:3px solid var(--accent);"
+          ? "background:color-mix(in srgb, var(--bg-panel) 82%, var(--accent) 18%) !important;border-left:3.5px solid var(--accent) !important;"
           : (isCitedBy
-              ? "background:color-mix(in srgb, var(--bg-panel) 85%, var(--text-bright) 15%);border-left:3px solid var(--text-bright);"
+              ? "background:color-mix(in srgb, var(--bg-panel) 84%, var(--text-bright) 16%) !important;border-left:3.5px solid var(--text-bright) !important;"
               : "");
 
         return `
@@ -169,7 +187,6 @@ function renderSidebarMetadata(nodeId) {
 
     
     ${abstractBlock}
-    ${quotesBlock}
 
     ${data.notes ? `<div class="summary-box"><div class="meta-label">Notes</div>${escapeHtml(data.notes)}</div>` : ""}
 
@@ -256,3 +273,51 @@ window.saveEditedSourceMetadata = async function (sourceId) {
     if (typeof showToast === "function") showToast(`Metadata save error: ${err.message}`, 5000);
   }
 };
+
+window.toggleSidebarFilesMenu = function (e) {
+  if (e) e.stopPropagation();
+  const pop = document.getElementById("sidebar-files-popover");
+  if (pop) pop.classList.toggle("hidden");
+};
+
+document.addEventListener("click", () => {
+  const pop = document.getElementById("sidebar-files-popover");
+  if (pop && !pop.classList.contains("hidden")) pop.classList.add("hidden");
+});
+
+window.uploadSourceAttachment = async function (sourceId, file) {
+  if (!sourceId || !file) return;
+  const fd = new FormData();
+  fd.append("file", file);
+  if (typeof showToast === "function") showToast(`Attaching ${file.name}...`, 15000);
+  try {
+    const res = await fetch(`/api/sources/${encodeURIComponent(sourceId)}/attachments/upload`, { method: "POST", body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Upload failed");
+    if (data.graph) applyGraphState(data.graph, false);
+    renderSidebarMetadata(sourceId);
+    if (typeof showToast === "function") showToast(`Attached: ${file.name}`, 3500);
+  } catch (err) {
+    if (typeof showToast === "function") showToast(`Attachment error: ${err.message}`, 5000);
+  }
+};
+
+window.removeSourceAttachment = async function (sourceId, storedName) {
+  if (!sourceId || !storedName) return;
+  try {
+    const res = await fetch(`/api/sources/${encodeURIComponent(sourceId)}/attachments/remove`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ stored_name: storedName }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Remove failed");
+    if (data.graph) applyGraphState(data.graph, false);
+    renderSidebarMetadata(sourceId);
+    if (typeof showToast === "function") showToast("Removed attachment.", 3000);
+  } catch (err) {
+    if (typeof showToast === "function") showToast(`Remove error: ${err.message}`, 5000);
+  }
+};
+
+

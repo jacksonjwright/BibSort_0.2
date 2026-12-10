@@ -77,6 +77,7 @@ function renderStyledEdges(activeNodeIds) {
   const allEdges = window.visEdges.get();
   const metadata = window.graphState.metadata || {};
   const selectedId = window.activeSelectedNode ? String(window.activeSelectedNode) : null;
+  const inspectedEdgeId = window.activeInspectedEdgeId ? String(window.activeInspectedEdgeId) : null;
   const showOntologyEdges = localStorage.getItem("bibsort_show_ontology_edges") === "1"; const chkOnt = document.getElementById("toggle-ontology-edges"); if (chkOnt && chkOnt.checked !== showOntologyEdges) chkOnt.checked = showOntologyEdges;
 
   const visibleSet = activeNodeIds
@@ -110,7 +111,8 @@ function renderStyledEdges(activeNodeIds) {
     const fromId = String(e.from);
     const toId = String(e.to);
     const bothVisible = !visibleSet || (visibleSet.has(fromId) && visibleSet.has(toId));
-    const isConnectedToSelected = Boolean(selectedId) && (fromId === selectedId || toId === selectedId);
+    const isInspectedEdge = Boolean(inspectedEdgeId) && String(e.id) === inspectedEdgeId;
+    const isConnectedToSelected = isInspectedEdge || (Boolean(selectedId) && (fromId === selectedId || toId === selectedId));
     const isDirectedCit = Boolean(e.is_directed_citation) || e.arrows === "to" || Boolean(e.arrows?.to?.enabled);
     if (!showOntologyEdges && !isDirectedCit) {
       updates.push({ id: e.id, hidden: true });
@@ -133,7 +135,11 @@ function renderStyledEdges(activeNodeIds) {
       let mixRatio = Math.max(0.68, cfg.selectedOpacity);
       let arrowSpec = { to: { enabled: false } };
 
-      if (STANCE_COLORS[resolved.stance]) {
+      if (isInspectedEdge) {
+        targetHex = STANCE_COLORS[resolved.stance] || themeColors.citing;
+        mixRatio = 0.96;
+        arrowSpec = { to: { enabled: true, scaleFactor: 0.9 } };
+      } else if (STANCE_COLORS[resolved.stance]) {
         targetHex = STANCE_COLORS[resolved.stance];
       } else if (isCitation && fromId === selectedId) {
         targetHex = themeColors.citing;
@@ -185,6 +191,7 @@ function renderStyledEdges(activeNodeIds) {
 
   window.visEdges.update(updates);
 }
+
 
 
 

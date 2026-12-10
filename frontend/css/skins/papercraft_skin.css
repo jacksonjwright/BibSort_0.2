@@ -167,4 +167,5 @@ html[data-ui-skin="papercraft"] .floating-cluster-label {
 
 html[data-ui-skin="papercraft"] .tag-pill[style*="width:100%"] { font-family: var(--font-sans-clean) !important; font-size: 12px !important; padding: 5px 8px !important; }
 
-html[data-ui-skin="papercraft"] #active-project-btn { width: 145px !important; min-width: 145px !important; max-width: 145px !important; display: inline-block !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; }
+html[data-ui-skin="papercraft"] #active-project-btn { width: 112px !important; min-width: 112px !important; max-width: 112px !important; display: inline-block !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; }
+
