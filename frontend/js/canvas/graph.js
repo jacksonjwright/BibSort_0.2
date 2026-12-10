@@ -151,6 +151,7 @@ function applyGraphState(payload, fitCamera = true) {
     if (window.network) window.network.startSimulation();
 
     if (fitCamera) window.network.fit({ animation: true });
+    window.network.once("stabilizationIterationsDone", () => { if (window.network && !window.activeDraggingAnchorId) window.network.stopSimulation(); });
   }
 
   if (typeof syncTimelineBounds === "function") syncTimelineBounds();
@@ -169,6 +170,7 @@ function applyGraphState(payload, fitCamera = true) {
   });
   if (typeof refreshHistoryButtons === "function") refreshHistoryButtons();
 }
+
 
 
 

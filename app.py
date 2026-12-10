@@ -27,7 +27,7 @@ MUTATING_PREFIXES = ("/api/curate/", "/api/pipeline/", "/api/suggestions/", "/ap
 
 @app.middleware("http")
 async def snapshot_before_mutation(request, call_next):
-    if request.method == "POST" and request.url.path.startswith(MUTATING_PREFIXES):
+    if request.method == "POST" and request.url.path.startswith(MUTATING_PREFIXES) and not request.url.path.endswith("/locate-quotes"):
         try:
             _, db = require_active_db()
             history_manager.record_before_mutation(db)
@@ -64,6 +64,7 @@ def serve_index():
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("app:app", host="127.0.0.1", port=8000, reload=True)
+
 
 
 

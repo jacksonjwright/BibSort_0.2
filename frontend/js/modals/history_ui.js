@@ -1,4 +1,4 @@
-async function refreshHistoryButtons() {
+﻿async function refreshHistoryButtons() {
   try {
     const res = await fetch("/api/history/status");
     const st = await res.json();
@@ -20,33 +20,45 @@ function restoreOpenInspectorAfterHistory() {
 }
 
 async function performUndo() {
-  const res = await fetch("/api/history/undo", { method: "POST" });
-  const payload = await res.json();
-  if (!res.ok) {
-    showToast(payload.detail || "Nothing to undo");
-    return;
+  if (window._historyActionBusy) return;
+  window._historyActionBusy = true;
+  const bU = document.getElementById("btn-undo"), bR = document.getElementById("btn-redo");
+  if (bU) bU.disabled = true;
+  if (bR) bR.disabled = true;
+  try {
+    const res = await fetch("/api/history/undo", { method: "POST" });
+    const payload = await res.json();
+    if (!res.ok) { showToast(payload.detail || "Nothing to undo"); return; }
+    if (payload.graph) {
+      applyGraphState(payload.graph, false);
+      restoreOpenInspectorAfterHistory();
+      showToast("Undid last action");
+    }
+  } finally {
+    await refreshHistoryButtons();
+    setTimeout(() => { window._historyActionBusy = false; }, 220);
   }
-  if (payload.graph) {
-    applyGraphState(payload.graph, false);
-    restoreOpenInspectorAfterHistory();
-    showToast("Undid last action");
-  }
-  refreshHistoryButtons();
 }
 
 async function performRedo() {
-  const res = await fetch("/api/history/redo", { method: "POST" });
-  const payload = await res.json();
-  if (!res.ok) {
-    showToast(payload.detail || "Nothing to redo");
-    return;
+  if (window._historyActionBusy) return;
+  window._historyActionBusy = true;
+  const bU = document.getElementById("btn-undo"), bR = document.getElementById("btn-redo");
+  if (bU) bU.disabled = true;
+  if (bR) bR.disabled = true;
+  try {
+    const res = await fetch("/api/history/redo", { method: "POST" });
+    const payload = await res.json();
+    if (!res.ok) { showToast(payload.detail || "Nothing to redo"); return; }
+    if (payload.graph) {
+      applyGraphState(payload.graph, false);
+      restoreOpenInspectorAfterHistory();
+      showToast("Redid action");
+    }
+  } finally {
+    await refreshHistoryButtons();
+    setTimeout(() => { window._historyActionBusy = false; }, 220);
   }
-  if (payload.graph) {
-    applyGraphState(payload.graph, false);
-    restoreOpenInspectorAfterHistory();
-    showToast("Redid action");
-  }
-  refreshHistoryButtons();
 }
 
 window.addEventListener("keydown", (e) => {
@@ -61,3 +73,5 @@ window.addEventListener("keydown", (e) => {
     performRedo();
   }
 });
+
+

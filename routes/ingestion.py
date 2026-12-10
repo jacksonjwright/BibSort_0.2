@@ -341,3 +341,68 @@ def remove_source_attachment(source_id: str, req: RemoveAttachmentRequest):
 
     return {"status": "removed", "attachments": atts, "graph": GraphBuilderService.build_graph_payload(db)}
 
+@router.get("/sources/attachment/{filename}/pages")
+def get_pdf_attachment_pages(filename: str):
+    import fitz
+    bundle_dir, _ = require_active_db()
+    target = (bundle_dir / "pdfs" / Path(filename).name).resolve()
+    if not target.exists() or target.parent != (bundle_dir / "pdfs").resolve():
+        raise HTTPException(status_code=404, detail="Attachment not found")
+    doc = fitz.open(str(target))
+    pages = []
+    for idx, page in enumerate(doc):
+        rect = page.rect
+        w_tot = max(float(rect.width), 1.0)
+        h_tot = max(float(rect.height), 1.0)
+        svg_markup = page.get_svg_image(text_as_path=False)
+        words = [
+            {"x0": round(w[0], 2), "y0": round(w[1], 2), "x1": round(w[2], 2), "y1": round(w[3], 2), "text": w[4]}
+            for w in page.get_text("words")
+        ]
+        pages.append({
+            "page": idx + 1,
+            "width": round(w_tot, 2),
+            "height": round(h_tot, 2),
+            "svg": svg_markup,
+            "words": words,
+        })
+    doc.close()
+    return {"filename": Path(filename).name, "page_count": len(pages), "pages": pages}
+
+class LocateQuotesRequest(BaseModel):
+    quotes: list[str] = []
+
+@router.post("/sources/attachment/{filename}/locate-quotes")
+def locate_pdf_quotes(filename: str, req: LocateQuotesRequest):
+    import fitz
+    bundle_dir, _ = require_active_db()
+    target = (bundle_dir / "pdfs" / Path(filename).name).resolve()
+    if not target.exists() or target.parent != (bundle_dir / "pdfs").resolve():
+        raise HTTPException(status_code=404, detail="Attachment not found")
+    doc = fitz.open(str(target))
+    results = []
+    for raw_q in (req.quotes or []):
+        q = " ".join(str(raw_q or "").split()).strip()
+        if len(q) < 6:
+            continue
+        found_page = None
+        rects = []
+        # Try full normalized quote first, then 65-char prefix fallback if punctuation/ligature differs
+        candidates = [q]
+        if len(q) > 70:
+            candidates.append(q[:65])
+        for page_idx, page in enumerate(doc):
+            for cand in candidates:
+                hits = page.search_for(cand, quads=False)
+                if hits:
+                    found_page = page_idx + 1
+                    for r in hits:
+                        rects.append({"x0": round(r.x0, 2), "y0": round(r.y0, 2), "x1": round(r.x1, 2), "y1": round(r.y1, 2)})
+                    break
+            if found_page:
+                break
+        if found_page:
+            results.append({"quote_text": raw_q, "page": found_page, "rects": rects})
+    doc.close()
+    return {"filename": Path(filename).name, "matches": results}
+

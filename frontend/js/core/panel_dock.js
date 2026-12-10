@@ -4,6 +4,7 @@
     { id: "preferences", home: "left", backdropId: "settings-modal", bodySel: ".modal-body", headerSel: ".modal-header" },
     { id: "tree", home: "right", panelId: "sidebar-tree-dock", bodySel: "#ontology-tree-body", headerSel: "#sidebar-tree-header" },
     { id: "inspector", home: "right", panelId: "sidebar-inspector-dock", bodySel: "#sidebar-content", headerSel: "#sidebar-inspector-header" },
+    { id: "pdf_reader", home: "left", panelId: "pdf-reader-dock", bodySel: "#pdf-reader-body", headerSel: "#pdf-reader-header" },
   ];
   const BY_ID = Object.fromEntries(DEFS.map((d) => [d.id, d]));
   let leftW = 350, leftCollapsed = false, topZ = 1240;
@@ -25,7 +26,7 @@
       const res = Object.assign(document.createElement("div"), { id: "left-dock-resizer" });
       res.style.cssText = "position:absolute;right:-4px;top:0;bottom:0;width:8px;cursor:ew-resize;z-index:45;";
       const tab = Object.assign(document.createElement("button"), { id: "left-dock-toggle-tab", type: "button", textContent: "◀" });
-      tab.style.cssText = "position:absolute;right:-18px;top:50%;transform:translateY(-50%);width:18px;height:44px;padding:0;display:flex;align-items:center;justify-content:center;background:var(--bg-panel);border:1px solid var(--border-hard);border-left:none;border-radius:0 4px 4px 0;color:var(--text-muted);font-size:10px;cursor:pointer;z-index:46;";
+      tab.style.cssText = "position:absolute;right:-18px;top:50%;transform:translateY(-50%);width:18px;height:44px;padding:0;display:flex;align-items:center;justify-content:center;background:var(--bg-panel);border:1px solid var(--paper-hairline, var(--border-hard));border-left:none;border-radius:0 4px 4px 0;color:var(--text-muted);font-size:10px;cursor:pointer;z-index:46;";
       dock.append(res, tab);
       tab.onclick = (e) => { e.stopPropagation(); setLeftCollapsed(!leftCollapsed); };
       let dw = false;
@@ -52,7 +53,7 @@
       panels.forEach((p, idx) => {
         const hdr = p.querySelector(".modal-header, #sidebar-tree-header, #sidebar-inspector-header");
         if (!hdr) return;
-        const h = idx === 0 ? Math.max(36, fbH) : 36;
+        const h = idx === 0 ? 43 : 36;
         hdr.style.height = `${h}px`;
         hdr.style.minHeight = `${h}px`;
       });
@@ -71,7 +72,7 @@
     for (let i = 0; i < panels.length - 1; i++) {
       const u = panels[i], l = panels[i + 1];
       const sp = Object.assign(document.createElement("div"), { className: "dock-dynamic-splitter", innerHTML: `<span style="width:28px;height:2px;background:var(--border-hard);display:block;opacity:0.75;"></span>` });
-      sp.style.cssText = "flex:0 0 6px;cursor:row-resize;background:var(--bg-elevated);border-top:1px solid var(--border-hard);border-bottom:1px solid var(--border-hard);display:flex;align-items:center;justify-content:center;user-select:none;";
+      sp.style.cssText = "flex:0 0 6px;cursor:row-resize;background:var(--bg-elevated);border-top:1px solid var(--paper-hairline, var(--border-hard));border-bottom:1px solid var(--paper-hairline, var(--border-hard));display:flex;align-items:center;justify-content:center;user-select:none;";
       let drag = false;
       sp.onmousedown = (e) => { e.preventDefault(); drag = true; document.body.style.cursor = "row-resize"; };
       window.addEventListener("mousemove", (e) => { if (!drag) return; const rU = u.getBoundingClientRect(), tot = rU.height + l.getBoundingClientRect().height; u.style.flex = `0 0 ${Math.max(80, Math.min(tot - 80, e.clientY - rU.top))}px`; l.style.flex = "1 1 auto"; });
@@ -97,7 +98,7 @@
       panels.forEach((p, idx) => {
         const hdr = p.querySelector(".modal-header, #sidebar-tree-header, #sidebar-inspector-header");
         if (!hdr) return;
-        const h = idx === 0 ? Math.max(36, fbH) : 36;
+        const h = idx === 0 ? 43 : 36;
         hdr.style.height = `${h}px`;
         hdr.style.minHeight = `${h}px`;
       });
@@ -177,7 +178,7 @@ window.floatPanelWindow = function (key, x = null, y = null) {
         b.onclick = (e) => { e.stopPropagation(); el.classList.contains("panel-floating") ? window.dockPanelToSide(def.id, def.home) : window.floatPanelWindow(def.id); };
         (h.children.length > 1 && h.lastElementChild.tagName === "DIV" ? h.lastElementChild : h).appendChild(b);
       }
-      addEdgeResizers(el); window.dockPanelToSide(def.id, def.home);
+      addEdgeResizers(el); if (def.id !== "pdf_reader") window.dockPanelToSide(def.id, def.home);
     });
     if (typeof renderPipelineCircuit === "function") renderPipelineCircuit();
     const fbEl = document.getElementById("filter-bar"); if (fbEl && typeof ResizeObserver !== "undefined") new ResizeObserver(syncSidebars).observe(fbEl);
@@ -187,7 +188,7 @@ window.floatPanelWindow = function (key, x = null, y = null) {
     document.addEventListener("mousedown", (e) => {
       const el = e.target?.closest?.(".dockable-panel");
       if (el?.classList.contains("panel-floating")) el.style.zIndex = String(++topZ);
-      const header = e.target?.closest?.(".modal-header, #sidebar-tree-header, #sidebar-inspector-header");
+      const header = e.target?.closest?.(".modal-header, #sidebar-tree-header, #sidebar-inspector-header, #pdf-reader-header");
       if (!header || !el || e.target?.closest?.("button, input, select")) return;
       const key = el.dataset.panelKey; if (!key) return;
       if (!el.classList.contains("panel-floating")) window.floatPanelWindow(key, Math.max(16, e.clientX - 160), Math.max(48, e.clientY - 14));
@@ -210,6 +211,14 @@ window.floatPanelWindow = function (key, x = null, y = null) {
     });
   });
 })();
+
+
+
+
+
+
+
+
 
 
 

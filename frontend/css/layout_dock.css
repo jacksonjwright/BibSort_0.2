@@ -41,7 +41,7 @@
 
 #left-dock-sidebar {
   position: relative; flex: 0 0 350px; width: 350px; max-width: 42vw; height: 100vh;
-  background: var(--bg-panel); border-right: 1px solid var(--border-hard) !important;
+  background: var(--bg-panel); border-right: 1px solid var(--paper-hairline, var(--border-hard)) !important;
   display: flex; flex-direction: column; z-index: 35; overflow: visible;
 }
 #left-dock-sidebar.hidden { display: none !important; }
@@ -74,7 +74,7 @@
 .panel-floating {
   position: fixed !important;
   margin: 0 !important;
-  border: 1px solid var(--border-hard) !important;
+  border: 1px solid var(--paper-hairline, var(--border-hard)) !important;
   background: var(--bg-panel) !important;
   z-index: 1260 !important;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28) !important;
@@ -88,7 +88,8 @@
   max-height: none !important;
   direction: ltr !important;
 }
-.panel-resize-edge { position: absolute; z-index: 20; }
+.panel-resize-edge { position: absolute; z-index: 60 !important; }
+.panel-floating.hidden { display: none !important; }
 
 html[data-ui-skin] .modal-header,
 .modal-header,
@@ -96,7 +97,7 @@ html[data-ui-skin] .modal-header,
   background: var(--paper-soft-fill, var(--bg-elevated)) !important;
   padding: 0 10px !important;
   min-height: 36px;
-  border-bottom: 1px solid var(--border-hard) !important;
+  border-bottom: 1px solid var(--paper-hairline, var(--border-hard)) !important;
 }
 html[data-ui-skin] .modal-header h3,
 .modal-header h3 {
@@ -109,7 +110,30 @@ html[data-ui-skin] .modal-header h3,
   margin: 0 !important;
 }
 #sidebar-toggle-tab {
-  border: 1px solid var(--border-hard) !important;
+  border: 1px solid var(--paper-hairline, var(--border-hard)) !important;
   border-right: none !important;
   box-shadow: none !important;
 }
+
+/* PDF Reader Fullscreen mode & zoom container */
+#pdf-reader-dock.pdf-reader-fullscreen {
+  position: fixed !important;
+  left: 0px !important;
+  top: 0px !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: none !important;
+  max-height: none !important;
+  z-index: 2100 !important;
+}
+
+#filter-bar {
+  min-height: 43px !important;
+  padding-top: 4px !important;
+  padding-bottom: 4px !important;
+  box-sizing: border-box !important;
+}
+
+
+
+

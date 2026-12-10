@@ -7,7 +7,9 @@
     try {
       const res = await fetch(`/api/sources/${encodeURIComponent(sourceId)}/claims`);
       const data = await res.json();
-      const cList = data.claims || []; const wList = data.workflow || []; const jb = document.getElementById("sidebar-claims-jump-badge"); if (jb) jb.textContent = `Claims (${cList.length})${wList.length ? ` · ${wList.length} DAG` : ""}`; renderProvenanceTree(host, sourceId, cList, wList, data.strata_repo || "", data.cohort_samples || []);
+      const cList = data.claims || []; window._lastLoadedClaims = cList; const wList = data.workflow || []; const jb = document.getElementById("sidebar-claims-jump-badge"); if (jb) jb.textContent = `Claims (${cList.length})${wList.length ? ` · ${wList.length} DAG` : ""}`; const nList = data.notes || [];
+      syncActiveSourceQuotesAndNotes(sourceId, cList, nList);
+      renderProvenanceTree(host, sourceId, cList, wList, data.strata_repo || "", data.cohort_samples || []);
     } catch (err) {
       host.innerHTML = `<div class="muted" style="color:#ef4444;font-size:11px;">Provenance load error: ${escapeHtml(err.message)}</div>`;
     }
@@ -35,17 +37,23 @@
           const metricChip = c.metric_value
             ? `<span class="tag-pill" style="font-size:10px;padding:1px 6px;border-left:3px solid ${badgeBg};">${escapeHtml(c.metric_label || "metric")}: <b>${escapeHtml(c.metric_value)}</b></span>`
             : "";
-          const stepChip = c.workflow_step
+          const stepChip = (c.workflow_step && !String(c.workflow_step).startsWith("pdf:") && c.workflow_step !== "abstract" && c.workflow_step !== "custom")
             ? `<span class="muted" style="font-size:10px;font-family:var(--mono-font);">[${escapeHtml(c.workflow_step)}]</span>`
             : "";
+          const ev0 = (c.evidence && c.evidence[0]) || {};
+          const loc = String(ev0.location || c.workflow_step || "");
+          const isPdfLoc = loc.startsWith("pdf:");
+          const pdfFile = isPdfLoc ? loc.split(":")[1] : (window.graphState?.metadata?.[sourceId]?.pdf_filename || "");
+          const pageNum = Number(ev0.page || (loc.match(/:p(\d+)/)?.[1]) || 1);
+          const qSrc = isPdfLoc || pdfFile ? "pdf" : "abstract";
           const quoteLine = c.evidence_quote
-            ? `<div style="margin-top:5px;padding-left:7px;border-left:2px solid var(--border-hard);font-size:10.5px;color:var(--text-muted);font-style:italic;">"${escapeHtml(c.evidence_quote)}"</div>`
+            ? `<div class="clickable-quote-chip" data-qtext="${escapeHtml(c.evidence_quote)}" data-qsrc="${qSrc}" data-pdf="${escapeHtml(pdfFile)}" data-page="${pageNum}" onclick="jumpToEvidenceQuote(this.dataset)" title="Click to jump to highlighted source passage" style="margin-top:5px;padding:3px 7px;border-left:2px solid var(--accent);background:color-mix(in srgb, var(--accent) 8%, transparent);font-size:10.5px;color:var(--text-main);font-style:italic;cursor:pointer;">"${escapeHtml(c.evidence_quote)}" <span style="font-style:normal;font-size:9.5px;color:var(--accent);font-weight:700;">[${qSrc === "pdf" ? `PDF p.${pageNum}` : "Abstract"} ↗]</span></div>`
             : "";
           return `
             <div class="edge-stance-card" style="margin-bottom:7px;padding:7px 9px;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;flex-wrap:wrap;">
                 <span style="background:${badgeBg};color:#fff;font-size:9.5px;font-weight:700;padding:1px 6px;text-transform:uppercase;">${escapeHtml(st)}</span>
-                <div style="display:flex;align-items:center;gap:6px;">${metricChip}${stepChip}</div>
+                <div style="display:flex;align-items:center;gap:6px;">${metricChip}${stepChip}<button type="button" class="btn-link" style="color:#ef4444;font-size:10px;padding:0 2px;" onclick="deleteSourceClaimItem('${escapeHtml(sourceId)}', '${escapeHtml(c.id)}')" title="Delete claim">✕</button></div>
               </div>
               <div style="font-size:11.5px;line-height:1.4;color:var(--text-bright);">${escapeHtml(c.claim_text)}</div>
               ${quoteLine}
@@ -210,4 +218,114 @@ window.loadAndRenderEdgeClaimsComparison = async function (idA, idB) {
   };
 })();
 
+function applyAbstractQuoteHighlights(quotes, pulseQuote = "") {
+  const absEl = document.getElementById("inspector-abstract-text");
+  if (!absEl) return;
+  if (!absEl.dataset.rawAbstractText) {
+    const rawBody = absEl.innerHTML.replace(/^<div class="meta-label">Original Abstract<\/div>/i, "");
+    const tmp = document.createElement("div");
+    tmp.innerHTML = rawBody;
+    absEl.dataset.rawAbstractText = tmp.textContent || "";
+  }
+  const plain = absEl.dataset.rawAbstractText;
+  let html = escapeHtml(plain);
+  const normP = String(pulseQuote || "").replace(/\s+/g, " ").trim().toLowerCase();
 
+  (quotes || []).forEach((qObj) => {
+    const q = String(qObj.quote_text || "").replace(/\s+/g, " ").trim();
+    if (q.length < 6) return;
+    const words = escapeHtml(q).split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    if (!words.length) return;
+    const rx = new RegExp(`(${words.join("\\s+")})`, "i");
+    const isPulse = normP && q.toLowerCase() === normP;
+    html = html.replace(
+      rx,
+      `<mark ${isPulse ? 'id="abs-quote-pulse"' : ""} style="background:${qObj.kind === "note" ? (isPulse ? "rgba(234,179,8,0.52)" : "rgba(234,179,8,0.36)") : `color-mix(in srgb, var(--accent) ${isPulse ? "48%" : "34%"}, transparent)`};color:inherit;padding:0;border-radius:0;">$1</mark>`
+    );
+  });
+
+  absEl.innerHTML = `<div class="meta-label">Original Abstract</div>${html}`;
+}
+
+window.jumpToEvidenceQuote = function ({ qtext = "", qsrc = "abstract", pdf = "", page = "1" } = {}) {
+  const sourceId = window.activeSelectedNode || "";
+  const meta = window.graphState?.metadata?.[sourceId] || {};
+  const pdfName = pdf || meta.pdf_filename || "";
+  if (qsrc === "pdf" && pdfName && typeof window.openBuiltInPdfViewer === "function") {
+    window.openBuiltInPdfViewer(pdfName, sourceId, qtext, Number(page || 1));
+    return;
+  }
+  applyAbstractQuoteHighlights(window._activeSourceQuotes || [], qtext);
+  const pulseMark = document.getElementById("abs-quote-pulse") || document.getElementById("inspector-abstract-text");
+  if (pulseMark) {
+    pulseMark.scrollIntoView({ behavior: "smooth", block: "center" });
+    pulseMark.style.outline = "2px solid var(--accent)";
+    setTimeout(() => { pulseMark.style.outline = ""; }, 2200);
+  }
+};
+
+function syncActiveSourceQuotesAndNotes(sourceId, claims, notes) {
+  const meta = window.graphState?.metadata?.[sourceId] || {};
+  const defaultPdf = meta.pdf_filename || "";
+  const allQ = [];
+  (claims || []).forEach((c) => {
+    if (!c.evidence_quote) return;
+    const ev0 = (c.evidence && c.evidence[0]) || {};
+    const loc = String(ev0.location || c.workflow_step || "");
+    const isPdf = loc.startsWith("pdf:") || Boolean(defaultPdf);
+    allQ.push({ id: c.id, kind: "claim", label: c.claim_text, quote_text: c.evidence_quote, quote_source: isPdf ? "pdf" : "abstract", pdf_filename: loc.startsWith("pdf:") ? loc.split(":")[1] : defaultPdf });
+  });
+  (notes || []).forEach((n) => {
+    if (!n.quote_text) return;
+    allQ.push({ id: n.id, kind: "note", label: n.text, quote_text: n.quote_text, quote_source: n.quote_source || "pdf", pdf_filename: n.pdf_filename || defaultPdf });
+  });
+  window._activeSourceQuotes = allQ;
+  applyAbstractQuoteHighlights(allQ, "");
+  if (typeof window.refreshPdfHighlights === "function") window.refreshPdfHighlights();
+
+  const notesHost = document.getElementById("sidebar-notes-host");
+  if (!notesHost) return;
+  const rowsHtml = (notes || []).length
+    ? notes.map((n) => {
+        const qBadge = n.quote_text
+          ? `<div data-qtext="${escapeHtml(n.quote_text)}" data-qsrc="${escapeHtml(n.quote_source || "abstract")}" data-pdf="${escapeHtml(n.pdf_filename || defaultPdf)}" data-page="${Number(n.page_num || 1)}" onclick="jumpToEvidenceQuote(this.dataset)" style="margin-top:4px;padding:2px 6px;border-left:2px solid var(--accent);background:color-mix(in srgb, var(--accent) 10%, transparent);font-size:10px;font-style:italic;cursor:pointer;">"${escapeHtml(n.quote_text)}" <span style="font-style:normal;color:var(--accent);font-weight:700;">[${n.quote_source === "pdf" ? `PDF p.${n.page_num || 1}` : "Abstract"} ↗]</span></div>`
+          : "";
+        return `<div class="edge-stance-card" style="padding:6px 8px;margin-bottom:6px;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;">
+            <div style="font-size:11.5px;color:var(--text-bright);line-height:1.4;">${escapeHtml(n.text)}</div>
+            <button type="button" class="btn-link" style="color:#ef4444;font-size:10px;" onclick="deleteSourceNoteItem('${escapeHtml(sourceId)}', '${escapeHtml(n.id)}')" title="Delete note">✕</button>
+          </div>
+          ${qBadge}
+        </div>`;
+      }).join("")
+    : `<div class="muted" style="font-size:11px;">No notes yet. Highlight text in a PDF/Abstract or click <b>+ Add Note</b>.</div>`;
+
+  notesHost.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+      <span class="meta-label" style="margin:0;">Notes ${(notes || []).length ? `(${notes.length} · #Meta:Annotated)` : ""}</span>
+      <button type="button" class="btn btn-sm btn-outline" onclick="openQuoteActionPrompt({ defaultMode: 'note' })">+ Add Note</button>
+    </div>
+    ${rowsHtml}
+  `;
+}
+
+window.deleteSourceNoteItem = async function (sourceId, noteId) {
+  const res = await fetch(`/api/sources/notes/delete`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source_id: sourceId, note_id: noteId }) });
+  const data = await res.json();
+  if (data.graph && typeof applyGraphState === "function") applyGraphState(data.graph, false);
+  if (data.notes) syncActiveSourceQuotesAndNotes(sourceId, window._lastLoadedClaims || [], data.notes);
+  if (typeof loadAndRenderSourceProvenance === "function") await loadAndRenderSourceProvenance(sourceId);
+  showToast("Note removed.");
+};
+
+window.deleteSourceClaimItem = async function (sourceId, claimId) {
+  const res = await fetch(`/api/sources/claims/delete`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ source_id: sourceId, claim_id: claimId }),
+  });
+  const data = await res.json();
+  if (data.graph && typeof applyGraphState === "function") applyGraphState(data.graph, false);
+  if (typeof loadAndRenderSourceProvenance === "function") await loadAndRenderSourceProvenance(sourceId);
+  showToast("Claim deleted.");
+};

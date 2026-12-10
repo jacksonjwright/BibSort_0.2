@@ -40,7 +40,7 @@ window.previewVisualAppearance = function () {
 
 
 window.applyUiSkin = function (skin) {
-  const chosen = ["hifi", "papercraft"].includes(skin) ? skin : "pixel";
+  const chosen = ["pixel", "hifi", "papercraft"].includes(skin) ? skin : "papercraft";
   if (chosen !== "pixel") {
     document.documentElement.setAttribute("data-ui-skin", chosen);
   } else {
@@ -58,6 +58,7 @@ document.addEventListener("DOMContentLoaded", () => {
     window.applyUiSkin(savedSkin);
   } catch (_) {}
 });
+
 
 
 

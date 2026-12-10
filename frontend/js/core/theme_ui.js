@@ -14,7 +14,7 @@ function getActiveUiFontStack() {
 
 function applyDitherTheme(themeId, fontName) {
   const palettes = window.DR_PALETTES || {};
-  const fallbackId = palettes[themeId] ? themeId : "hm-10";
+  const fallbackId = palettes[themeId] ? themeId : (palettes["cb-light"] ? "cb-light" : "hm-10");
   const pal = palettes[fallbackId] || {
     id: "hm-10",
     code: "DR 10",
@@ -95,7 +95,7 @@ function toggleDitherTheme() {
 }
 
 function previewVisualAppearance() {
-  const theme = document.getElementById("settings-ui-theme")?.value || "hm-10";
+  const theme = document.getElementById("settings-ui-theme")?.value || "cb-light";
   const font = document.getElementById("settings-ui-font")?.value || "segoe";
   const mat = document.getElementById("settings-node-material")?.value;
   if (mat && window.BIBSORT_VISUAL?.nodes) {
@@ -137,6 +137,7 @@ window.addEventListener("DOMContentLoaded", () => {
   const savedFont = localStorage.getItem("bibsort_font") || "segoe";
   applyDitherTheme(savedTheme, savedFont);
 });
+
 
 
 

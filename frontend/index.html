@@ -8,11 +8,11 @@
   <link rel="preconnect" href="https://gstatic.com" crossorigin />
   <link href="https://googleapis.com" rel="stylesheet" />
   <script src="/static/js/vendor/vis-network.min.js"></script>
-  <link rel="stylesheet" href="/static/css/style.css?v=236" />
-  <link rel="stylesheet" href="/static/css/components.css?v=236" />
-  <link rel="stylesheet" href="/static/css/skins/hifi_skin.css?v=236" />
-  <link rel="stylesheet" href="/static/css/skins/papercraft_skin.css?v=236" />
-  <link rel="stylesheet" href="/static/css/layout_dock.css?v=236" />
+  <link rel="stylesheet" href="/static/css/style.css?v=283" />
+  <link rel="stylesheet" href="/static/css/components.css?v=283" />
+  <link rel="stylesheet" href="/static/css/skins/hifi_skin.css?v=283" />
+  <link rel="stylesheet" href="/static/css/skins/papercraft_skin.css?v=283" />
+  <link rel="stylesheet" href="/static/css/layout_dock.css?v=283" />
 </head>
 <body>
   <div id="dashboard-wrapper">
@@ -145,7 +145,7 @@
         <label class="field-label">Interface Style</label>
         <select id="settings-ui-skin" onchange="applyUiSkin(this.value)">
           <option value="pixel">8-Bit Retro Terminal (Default)</option>
-          <option value="papercraft">Clean Papercraft (Archival Cardstock)</option>
+          <option value="papercraft" selected>Clean Papercraft (Archival Cardstock)</option>
           <option value="hifi">Clean High-Fidelity (Smooth Modern)</option>
         </select>
 
@@ -162,12 +162,12 @@
           <option value="hm-02">HM 02 // Makalu (Sunrise)</option>
           <option value="hm-01">HM 01 // Kangchenjunga (Pre-Dawn)</option>
           <option value="cb-dark">CB Dark // Colorblind Safe (Okabe-Ito)</option>
-          <option value="cb-light">CB Light // Colorblind Safe (Okabe-Ito)</option>
+          <option value="cb-light" selected>CB Light // Colorblind Safe (Okabe-Ito)</option>
         </select>
 
         <label class="field-label">UI Typography</label>
                 <select id="settings-ui-font" onchange="previewVisualAppearance()">
-          <option value="segoe">Segoe UI (Modern Geometric Sans)</option>
+          <option value="segoe" selected>Segoe UI (Modern Geometric Sans)</option>
           <option value="consolas">Consolas (Precision Terminal Mono)</option>
           <option value="georgia">Georgia (Academic Editorial Serif)</option>
           <option value="trebuchet">Trebuchet MS (Humanist Tech Sans)</option>
@@ -351,35 +351,82 @@
     </div>
   </div>
 
-  <script src="/static/js/core/visual_config.js?v=236"></script>
-  <script src="/static/js/core/theme_palettes.js?v=236"></script>
-  <script src="/static/js/core/theme_ui.js?v=236"></script>
-  <script src="/static/js/sidebar/tree_filter.js?v=236"></script>
-  <script src="/static/js/canvas/labels.js?v=236"></script>
-  <script src="/static/js/canvas/edge_styling.js?v=236"></script>
-  <script src="/static/js/canvas/filter.js?v=236"></script>
-  <script src="/static/js/sidebar/sidebar.js?v=236"></script>
-  <script src="/static/js/sidebar/sidebar_provenance.js?v=236"></script>
-  <script src="/static/js/sidebar/sidebar_nav_history.js?v=236"></script>
-  <script src="/static/js/sidebar/sidebar_tag_picker.js?v=236"></script>
-  <script src="/static/js/sidebar/sidebar_cluster_inspector.js?v=236"></script>
-  <script src="/static/js/sidebar/sidebar_edge_inspector.js?v=236"></script>
-  <script src="/static/js/canvas/screen_dither.js?v=236"></script>
-  <script src="/static/js/canvas/dither_fx.js?v=236"></script>
-  <script src="/static/js/canvas/network_runtime.js?v=236"></script>
-  <script src="/static/js/modals/history_ui.js?v=236"></script>
-  <script src="/static/js/canvas/graph.js?v=236"></script>
-  <script src="/static/js/modals/projects_ui.js?v=236"></script>
-  <script src="/static/js/modals/pipeline_circuit.js?v=236"></script>
-  <script src="/static/js/core/skin_morph.js?v=236"></script>
-  <script src="/static/js/modals/settings_ui.js?v=236"></script>
-  <script src="/static/js/modals/pdf_drop.js?v=236"></script>
-  <script src="/static/js/sidebar/sidebar_resizer.js?v=236"></script>
-  <script src="/static/js/canvas/timeline.js?v=236"></script>
-  <script src="/static/js/core/panel_dock.js?v=236"></script>
-  <script src="/static/js/core/actions.js?v=236"></script>
+  <script src="/static/js/core/visual_config.js?v=283"></script>
+  <script src="/static/js/core/theme_palettes.js?v=283"></script>
+  <script src="/static/js/core/theme_ui.js?v=283"></script>
+  <script src="/static/js/sidebar/tree_filter.js?v=283"></script>
+  <script src="/static/js/canvas/labels.js?v=283"></script>
+  <script src="/static/js/canvas/edge_styling.js?v=283"></script>
+  <script src="/static/js/canvas/filter.js?v=283"></script>
+  <script src="/static/js/sidebar/sidebar.js?v=283"></script>
+  <script src="/static/js/sidebar/sidebar_provenance.js?v=283"></script>
+  <script src="/static/js/sidebar/sidebar_nav_history.js?v=283"></script>
+  <script src="/static/js/sidebar/sidebar_tag_picker.js?v=283"></script>
+  <script src="/static/js/sidebar/sidebar_cluster_inspector.js?v=283"></script>
+  <script src="/static/js/sidebar/sidebar_edge_inspector.js?v=283"></script>
+  <script src="/static/js/canvas/screen_dither.js?v=283"></script>
+  <script src="/static/js/canvas/dither_fx.js?v=283"></script>
+  <script src="/static/js/canvas/network_runtime.js?v=283"></script>
+  <script src="/static/js/modals/history_ui.js?v=283"></script>
+  <script src="/static/js/canvas/graph.js?v=283"></script>
+  <script src="/static/js/modals/projects_ui.js?v=283"></script>
+  <script src="/static/js/modals/pipeline_circuit.js?v=283"></script>
+  <script src="/static/js/core/skin_morph.js?v=283"></script>
+  <script src="/static/js/modals/settings_ui.js?v=283"></script>
+  <script src="/static/js/modals/pdf_drop.js?v=283"></script>
+  <script src="/static/js/sidebar/sidebar_resizer.js?v=283"></script>
+  <script src="/static/js/canvas/timeline.js?v=283"></script>
+  <script src="/static/js/core/pdf_viewer.js?v=283"></script>
+  <script src="/static/js/core/panel_dock.js?v=283"></script>
+  <script src="/static/js/core/actions.js?v=283"></script>
 </body>
 </html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

@@ -46,19 +46,25 @@ const atts = Array.isArray(data.attachments) && data.attachments.length > 0
     : (data.pdf_filename ? [{ stored_name: data.pdf_filename, display_name: data.pdf_filename }] : []);
 const pdfHtml = `
     <div style="position:relative;display:inline-flex;align-items:center;" onclick="event.stopPropagation()">
-      <label class="btn btn-sm btn-outline" style="padding:2px 7px;white-space:nowrap;cursor:pointer;margin:0;border-right:none;" title="Upload PDF or supplemental file">
-        Attachments (${atts.length})
-        <input type="file" hidden data-node="${escapeHtml(nodeId)}" onchange="uploadSourceAttachment(this.dataset.node, this.files[0])" />
-      </label>
-      <button type="button" class="btn btn-sm btn-outline" style="padding:2px 5px;margin:0;" onclick="toggleSidebarFilesMenu(event)" title="View or remove attached files">&#9662;</button>
-      <div id="sidebar-files-popover" class="hidden" style="position:absolute;right:0;top:calc(100% + 4px);width:260px;background:var(--bg-panel);border:1.5px solid var(--border-hard);box-shadow:var(--shadow-pixel);padding:8px;z-index:90;font-size:11px;">
+      <button type="button" class="btn btn-sm btn-outline" style="padding:2px 7px;white-space:nowrap;margin:0;" onclick="toggleSidebarFilesMenu(event)" title="View, open, or upload attached files">Attachments (${atts.length}) ▾</button>
+      <div id="sidebar-files-popover" class="hidden" style="position:absolute;right:0;top:calc(100% + 4px);width:290px;background:var(--bg-panel);border:1.5px solid var(--border-hard);box-shadow:0 12px 32px rgba(0,0,0,0.28);padding:8px;z-index:90;font-size:11px;">
         <div style="font-size:9.5px;font-weight:700;text-transform:uppercase;color:var(--text-muted);margin-bottom:5px;">Attached Documents (${atts.length})</div>
         ${atts.length === 0
           ? `<div class="muted" style="margin-bottom:6px;">No files attached yet.</div>`
-          : atts.map((a) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:3px 0;border-top:1px dotted var(--border-dim);">
-              <a href="/api/projects/active/files/${encodeURIComponent(a.stored_name)}" target="_blank" rel="noopener" title="${escapeHtml(a.display_name || a.stored_name)}" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--accent);text-decoration:underline;">${escapeHtml(a.display_name || a.stored_name)}</a>
-              <button type="button" class="btn btn-sm btn-outline" style="padding:0 5px;font-size:10px;border-color:#ef4444;color:#ef4444;flex-shrink:0;" data-node="${escapeHtml(nodeId)}" data-stored="${escapeHtml(a.stored_name)}" onclick="removeSourceAttachment(this.dataset.node, this.dataset.stored)" title="Remove attachment">&times;</button>
-            </div>`).join("")}
+          : atts.map((a) => {
+              const isPdf = String(a.stored_name || "").toLowerCase().endsWith(".pdf");
+              const openInViewer = isPdf
+                ? `href="#" onclick="event.preventDefault();document.getElementById('sidebar-files-popover')?.classList.add('hidden');openBuiltInPdfViewer('${escapeHtml(a.stored_name)}', '${escapeHtml(nodeId)}')" title="Open in built-in PDF Reader"`
+                : `href="/api/projects/active/files/${encodeURIComponent(a.stored_name)}" target="_blank" rel="noopener" title="Open attachment"`;
+              const newTabHref = isPdf
+                ? `/api/projects/active/files/${encodeURIComponent(a.stored_name)}`
+                : `/api/projects/active/files/${encodeURIComponent(a.stored_name)}`;
+              return `<div style="display:flex;align-items:center;justify-content:space-between;gap:5px;padding:4px 0;border-top:1px dotted var(--border-dim);">
+                <a ${openInViewer} style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--accent);text-decoration:underline;cursor:pointer;">${escapeHtml(a.display_name || a.stored_name)}</a>
+                <a href="${newTabHref}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline" style="padding:0 5px;font-size:10px;line-height:1.4;flex-shrink:0;text-decoration:none;" title="Open in new browser tab">↗</a>
+                <button type="button" class="btn btn-sm btn-outline" style="padding:0 5px;font-size:10px;border-color:#ef4444;color:#ef4444;flex-shrink:0;" data-node="${escapeHtml(nodeId)}" data-stored="${escapeHtml(a.stored_name)}" onclick="removeSourceAttachment(this.dataset.node, this.dataset.stored)" title="Remove attachment">&times;</button>
+              </div>`;
+            }).join("")}
         <label class="btn btn-sm btn-primary full-width" style="display:block;text-align:center;margin-top:7px;cursor:pointer;">
           + Upload File (PDF / Supp.)
           <input type="file" hidden data-node="${escapeHtml(nodeId)}" onchange="uploadSourceAttachment(this.dataset.node, this.files[0])" />
@@ -69,7 +75,7 @@ const pdfHtml = `
   const genaiSummaryBlock = "";
 
   const abstractBlock = data.abstract
-    ? `<div class="summary-box"><div class="meta-label">Original Abstract</div>${escapeHtml(data.abstract)}</div>`
+    ? `<div class="summary-box" id="inspector-abstract-text"><div class="meta-label">Original Abstract</div>${escapeHtml(data.abstract)}</div>`
     : "";
 
 
@@ -186,7 +192,8 @@ const pdfHtml = `
     </div>
 
     
-    ${abstractBlock}
+    <div id="inspector-abstract-host">${abstractBlock}</div>
+    <div id="sidebar-notes-host" style="margin-top:14px;padding-top:10px;border-top:1px dashed var(--border-dim);"></div>
 
     ${data.notes ? `<div class="summary-box"><div class="meta-label">Notes</div>${escapeHtml(data.notes)}</div>` : ""}
 
@@ -353,4 +360,9 @@ window.filterLibraryByAuthor = function (authorName) {
   if (typeof executeCombinedFilter === "function") executeCombinedFilter();
   if (typeof showToast === "function") showToast(`Filtered by author: ${input.value}`, 2500);
 };
+
+
+
+
+
 

@@ -75,7 +75,7 @@ class ClaimProvenanceService:
                 lbl = (nums[0].group("label") or "metric").strip(" :=<>≤≥") if nums else "finding"
                 val = (nums[0].group("value") or nums[0].group("pct") or "").strip() if nums else ""
                 is_emp = tier in ("pdf_fulltext", "empirical_quotes")
-                claims.append({"id": f"{sid}::claim::{len(claims)+1}", "source_id": sid, "claim_text": sent, "metric_label": lbl, "metric_value": val, "evidence_quote": sent[:220] if is_emp else "", "workflow_step": tier, "verification_status": "verified" if is_emp else "unverified", "strata_ref": pdf_name})
+                claims.append({"id": f"{sid}::claim::{len(claims)+1}", "source_id": sid, "claim_text": sent, "metric_label": lbl, "metric_value": val, "evidence_quote": sent, "workflow_step": tier, "verification_status": "verified" if is_emp else "unverified", "strata_ref": pdf_name})
                 if len(claims) >= 8:
                     return claims
         return claims
@@ -98,6 +98,7 @@ class ClaimProvenanceService:
         src = dict(row)
         ex = json.loads(src.get("strata_manifest_json") or "{}")
         return {"schema": "bibsort-provenance-v1", "exported_at": datetime.now(timezone.utc).isoformat(), "paper": {k: src.get(k) or "" for k in ("id", "cite_key", "title", "authors", "year", "doi")}, "workflow": ex.get("workflow") or [], "claims": [{"id": c["id"], "claim": c["claim_text"], "metric": c["metric_label"], "value": c["metric_value"], "evidence": c["evidence_quote"], "target": c["workflow_step"], "status": c["verification_status"]} for c in db.get_source_claims(source_id)]}
+
 
 
 
