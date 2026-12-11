@@ -1,4 +1,26 @@
-﻿function attachNetworkEventHandlers() {
+﻿window.jumpToNodeSurfLayerIfNeeded = function (nodeId) {
+  const surfSt = window._surfLayersState;
+  const layers = surfSt?.layers || [];
+  if (!layers.length || !nodeId) return;
+  const curId = surfSt.activeLayerId || "root";
+  const meta = window.graphState?.metadata?.[nodeId];
+  const nodeLayerIds = (meta?.tags || [])
+    .filter((t) => String(t).startsWith("#Meta:SurfLayer:"))
+    .map((t) => String(t).slice("#Meta:SurfLayer:".length));
+  const hasBaseTags = (meta?.tags || []).some((t) => !String(t).startsWith("#Meta:"));
+  const isBase = hasBaseTags || nodeLayerIds.length === 0;
+
+  if (curId === "root" && isBase) return;
+  if (curId !== "root") {
+    const curLayer = layers.find((l) => l.id === curId);
+    if (curLayer?.nodeIds?.has(nodeId) || nodeLayerIds.includes(curId)) return;
+  }
+  const targetLayer = nodeLayerIds.length > 0 ? nodeLayerIds[nodeLayerIds.length - 1] : "root";
+  if (targetLayer !== curId && typeof window.switchSurfLayer === "function") {
+    window.switchSurfLayer(targetLayer);
+  }
+};
+function attachNetworkEventHandlers() {
   if (!window.network) return;
 
   window.network.on("click", (params) => {
@@ -7,6 +29,7 @@
       window.activeSelectedNode = clickedId;
       window.activeInspectedTag = null;
       window.activeInspectedEdgeId = null;
+      if (typeof window.jumpToNodeSurfLayerIfNeeded === "function") window.jumpToNodeSurfLayerIfNeeded(clickedId);
       renderSidebarMetadata(clickedId);
     } else if (params.edges && params.edges.length > 0) {
       const clickedEdgeId = params.edges[0];
@@ -38,6 +61,7 @@
   });
 
   window.network.on("beforeDrawing", (ctx) => {
+    if (typeof window.drawBakedSurfUnderlay === "function") window.drawBakedSurfUnderlay(ctx);
     if (typeof renderDitherIllumination === "function") {
       renderDitherIllumination(ctx);
     }
@@ -103,6 +127,9 @@ function adjustNetworkPhysicsRuntime() {
   const dampPct = parseInt(document.getElementById("physics-damping").value, 10);
   const maxVel = parseInt(document.getElementById("physics-maxvel")?.value || "14", 10);
   const damp = dampPct / 100;
+  if (typeof window.recordActiveLayerPhysics === "function") {
+    window.recordActiveLayerPhysics({ gravitationalConstant: grav, springLength: dist, damping: damp, maxVelocity: maxVel });
+  }
 
   document.getElementById("val-gravity").textContent = grav;
   document.getElementById("val-distance").textContent = dist;
@@ -119,7 +146,7 @@ function adjustNetworkPhysicsRuntime() {
     return;
   }
 
-  window._physicsTarget = { grav, dist, damp, maxVel };
+  window.network.setOptions({ physics: { enabled: true } }); window._physicsTarget = { grav, dist, damp, maxVel };
   if (window._physicsRampRaf) return;
 
   function stepPhysicsRamp() {
@@ -157,6 +184,11 @@ function adjustNetworkPhysicsRuntime() {
 
   window._physicsRampRaf = requestAnimationFrame(stepPhysicsRamp);
 }
+
+
+
+
+
 
 
 

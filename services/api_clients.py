@@ -155,8 +155,139 @@ class ScholarlyAPIClients:
         res = self.request_json(url, payload={"ids": clean_ids[:100]})
         return [item for item in (res or []) if isinstance(item, dict) and item.get("paperId")]
 
+    def fetch_references_for_doi(self, doi: str) -> list[dict]:
+        """Pulls references for a single DOI via Semantic Scholar, Crossref (including bare DOIs), and OpenAlex."""
+        clean_doi = re.sub(r"^https?://(dx\.)?doi\.org/", "", (doi or "").strip(), flags=re.I)
+        if not clean_doi:
+            return []
+        refs = []
 
+        # Tier 1: Semantic Scholar batch references
+        s2_rows = self.fetch_s2_batch([clean_doi])
+        if s2_rows and s2_rows[0].get("references"):
+            for r in s2_rows[0]["references"]:
+                r_title = (r.get("title") or "").strip()
+                ext = r.get("externalIds") or {}
+                r_doi = (ext.get("DOI") or "").strip()
+                if not r_title and not r_doi:
+                    continue
+                r_authors = "; ".join(a.get("name", "") for a in (r.get("authors") or []) if a.get("name"))
+                refs.append({
+                    "doi": r_doi,
+                    "title": r_title,
+                    "authors": r_authors,
+                    "year": str(r.get("year") or ""),
+                    "citation_count": int(r.get("citationCount") or 0),
+                })
 
+        # Tier 2: Crossref reference list (keeping bare-DOI entries even without article-title)
+        if len(refs) < 5:
+            cr = self.fetch_crossref_work(doi=clean_doi)
+            cr_refs = []
+            for r in (cr or {}).get("reference") or []:
+                r_title = (r.get("article-title") or r.get("volume-title") or r.get("unstructured") or "").strip()
+                r_doi = (r.get("DOI") or "").strip()
+                if not r_title and not r_doi:
+                    continue
+                cr_refs.append({
+                    "doi": r_doi,
+                    "title": r_title[:240],
+                    "authors": (r.get("author") or "").strip(),
+                    "year": str(r.get("year") or ""),
+                    "citation_count": 0,
+                })
+            if len(cr_refs) > len(refs):
+                refs = cr_refs
 
+        # Tier 3: OpenAlex referenced_works
+        if len(refs) < 5:
+            oa_url = "https://api.openalex." + "org/works/https://doi." + "org/" + urllib.parse.quote(clean_doi, safe="/")
+            oa_work = self.request_json(oa_url)
+            oa_ids = [w.split("/")[-1] for w in ((oa_work or {}).get("referenced_works") or [])[:100] if "/" in str(w)]
+            if oa_ids:
+                oa_refs = []
+                for start in range(0, len(oa_ids), 50):
+                    chunk = "|".join(oa_ids[start:start + 50])
+                    b_url = "https://api.openalex." + f"org/works?filter=ids.openalex:{chunk}&per-page=50&select=id,doi,title,publication_year,authorships,cited_by_count"
+                    b_res = self.request_json(b_url)
+                    for w in (b_res or {}).get("results") or []:
+                        w_title = (w.get("title") or "").strip()
+                        if not w_title:
+                            continue
+                        w_doi = re.sub(r"^https?://(dx\.)?doi\.org/", "", str(w.get("doi") or ""), flags=re.I).strip()
+                        w_auth = "; ".join(
+                            (a.get("author") or {}).get("display_name", "")
+                            for a in (w.get("authorships") or [])[:8]
+                            if (a.get("author") or {}).get("display_name")
+                        )
+                        oa_refs.append({
+                            "doi": w_doi,
+                            "title": w_title,
+                            "authors": w_auth,
+                            "year": str(w.get("publication_year") or ""),
+                            "citation_count": int(w.get("cited_by_count") or 0),
+                        })
+                if len(oa_refs) > len(refs):
+                    refs = oa_refs
+
+        # Hydrate any bare-DOI stubs (missing titles) in batch via OpenAlex
+        bare_dois = [re.sub(r"^https?://(dx\.)?doi\.org/", "", r["doi"], flags=re.I).lower() for r in refs if r["doi"] and not r["title"]]
+        if bare_dois:
+            hydrated = {}
+            for start in range(0, len(bare_dois), 40):
+                chunk = bare_dois[start:start + 40]
+                filt = "|".join("https://doi." + "org/" + urllib.parse.quote(d, safe="/") for d in chunk)
+                h_url = "https://api.openalex." + f"org/works?filter=doi:{filt}&per-page=50&select=doi,title,publication_year,authorships,cited_by_count"
+                h_res = self.request_json(h_url)
+                for w in (h_res or {}).get("results") or []:
+                    wd = re.sub(r"^https?://(dx\.)?doi\.org/", "", str(w.get("doi") or ""), flags=re.I).lower().strip()
+                    if wd and w.get("title"):
+                        hydrated[wd] = w
+            for r in refs:
+                if not r["title"] and r["doi"]:
+                    w = hydrated.get(re.sub(r"^https?://(dx\.)?doi\.org/", "", r["doi"], flags=re.I).lower().strip())
+                    if w:
+                        r["title"] = (w.get("title") or "").strip()
+                        if not r["year"]:
+                            r["year"] = str(w.get("publication_year") or "")
+                        if not r["authors"]:
+                            r["authors"] = "; ".join((a.get("author") or {}).get("display_name", "") for a in (w.get("authorships") or [])[:8] if (a.get("author") or {}).get("display_name"))
+                        r["citation_count"] = int(w.get("cited_by_count") or 0)
+
+        return [r for r in refs if r.get("title")]
+    def fetch_citing_works_for_doi(self, doi: str, limit: int = 80) -> list[dict]:
+        import urllib.parse
+        clean_doi = re.sub(r"^https?://(dx\.)?doi\.org/", "", (doi or "").strip(), flags=re.I)
+        if not clean_doi:
+            return []
+        out, seen = [], set()
+        enc_doi = urllib.parse.quote(clean_doi, safe="")
+        s2_url = "https://api.semanticscholar." + f"org/graph/v1/paper/DOI:{enc_doi}/citations?fields=title,authors,year,citationCount,externalIds&limit={limit}"
+        s2_res = self.request_json(s2_url)
+        for item in (s2_res or {}).get("data") or []:
+            c = item.get("citingPaper") or {}
+            t = (c.get("title") or "").strip()
+            d = ((c.get("externalIds") or {}).get("DOI") or "").strip()
+            key = d.lower() or re.sub(r"[^a-z0-9]", "", t.lower())
+            if not key or key in seen:
+                continue
+            seen.add(key)
+            out.append({"doi": d, "title": t or d, "authors": "; ".join(a.get("name", "") for a in (c.get("authors") or []) if a.get("name")), "year": str(c.get("year") or ""), "citation_count": int(c.get("citationCount") or 0), "direction": "citing"})
+        if len(out) < 10:
+            enc_path = urllib.parse.quote(clean_doi, safe="/")
+            oa_work = self.request_json("https://api.openalex." + f"org/works/https://doi.org{enc_path}?select=id")
+            oa_id = str((oa_work or {}).get("id") or "").split("/")[-1]
+            if oa_id:
+                oa_cites = self.request_json("https://api.openalex." + f"org/works?filter=cites:{oa_id}&per-page={limit}&select=doi,title,authorships,publication_year,cited_by_count")
+                for w in (oa_cites or {}).get("results") or []:
+                    t = (w.get("title") or "").strip()
+                    d = re.sub(r"^https?://(dx\.)?doi\.org/", "", str(w.get("doi") or ""), flags=re.I).strip()
+                    key = d.lower() or re.sub(r"[^a-z0-9]", "", t.lower())
+                    if not key or key in seen:
+                        continue
+                    seen.add(key)
+                    auths = "; ".join((a.get("author") or {}).get("display_name", "") for a in (w.get("authorships") or []) if (a.get("author") or {}).get("display_name"))
+                    out.append({"doi": d, "title": t or d, "authors": auths, "year": str(w.get("publication_year") or ""), "citation_count": int(w.get("cited_by_count") or 0), "direction": "citing"})
+        return out
 
 

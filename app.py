@@ -27,10 +27,22 @@ MUTATING_PREFIXES = ("/api/curate/", "/api/pipeline/", "/api/suggestions/", "/ap
 
 @app.middleware("http")
 async def snapshot_before_mutation(request, call_next):
-    if request.method == "POST" and request.url.path.startswith(MUTATING_PREFIXES) and not request.url.path.endswith("/locate-quotes"):
+    if request.method in ("POST", "DELETE") and request.url.path.startswith(MUTATING_PREFIXES) and not request.url.path.endswith("/locate-quotes") and not request.url.path.endswith("/surf-candidates"):
         try:
             _, db = require_active_db()
-            history_manager.record_before_mutation(db)
+            p = request.url.path
+            lbl = (
+                "Delete Surf Layer" if (request.method == "DELETE" and "/surf-layer/" in p) else
+                "Spawn / Update Surf Layer" if "/surf-commit" in p else
+                "Reorder Surf Layers" if "/surf-layers/reorder" in p else
+                "Update Layer Physics" if "/surf-layers/physics" in p else
+                "Run Synthesis Pipeline" if "/pipeline/" in p else
+                "Import / Ingest Sources" if "/ingest/" in p else
+                "Curate Tags / Metadata" if "/curate/" in p else
+                "Update Settings" if "/settings" in p else
+                "Edit Library"
+            )
+            history_manager.record_before_mutation(db, label=lbl)
         except Exception:
             pass
     return await call_next(request)
@@ -61,9 +73,15 @@ def serve_index():
     return JSONResponse({"status": "online", "message": "Frontend index.html not yet generated."})
 
 
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("app:app", host="127.0.0.1", port=8000, reload=True)
+
+
+
+
 
 
 

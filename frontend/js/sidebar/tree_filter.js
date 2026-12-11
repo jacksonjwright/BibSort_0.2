@@ -1,4 +1,5 @@
-﻿window.selectedTreeTags = new Set();
+﻿window.showOntologyTreeWeights = false;
+window.selectedTreeTags = new Set();
 window.ontologyTreeSortMode = localStorage.getItem("bibsort_tree_sort") || "alpha"; // "alpha" | "count"
 
 function populateTagHighlighter(allTags) {
@@ -24,12 +25,34 @@ function toggleOntologyTreeSort(e) {
   buildOntologyTree(window.graphState?.all_tags || []);
 }
 
-function clearOntologyTreeSelection(e) {
+async function clearOntologyTreeSelection(e) {
   if (e) e.stopPropagation();
   window.selectedTreeTags.clear();
+  window.activeInspectedTag = null;
+  window.activeSelectedNode = null;
+  window.activeInspectedEdgeId = null;
+  document.querySelectorAll(".tree-branch-cb").forEach((cb) => { cb.checked = false; cb.indeterminate = false; });
   syncTreeCheckboxes();
   updateTreeTriggerLabel();
+
+  const hiddenList = [...(window.graphState?.hidden_tags || [])];
+  for (const hTag of hiddenList) {
+    await fetch("/api/curate/hide-tag", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prefix: hTag, hidden: false }),
+    });
+  }
+  if (hiddenList.length > 0) {
+    const res = await fetch("/api/projects/active/graph");
+    if (res.ok) {
+      const g = await res.json();
+      if (typeof applyGraphState === "function") applyGraphState(g, false);
+    }
+  }
+  if (typeof renderSidebarMetadata === "function") renderSidebarMetadata(null);
   executeCombinedFilter();
+  if (typeof showToast === "function") showToast("Cleared selections & restored all branches.");
 }
 
 function toggleSingleTreeTag(tag) {
@@ -228,27 +251,30 @@ function buildOntologyTree(allTags) {
         ? leafDesc.every((t) => hiddenSet.has(t))
         : hiddenSet.has(item._prefix);
 
+      const basePill = "width:52px;min-width:52px;max-width:52px;padding:1px 0;text-align:center;font-size:10px;cursor:pointer;flex-shrink:0;box-sizing:border-box;";
       const pillStyle = isHidden
-        ? "margin-left:auto;padding:1px 6px;border:1px solid #86efac;background:#dcfce7;color:#15803d;font-size:10px;font-weight:700;cursor:pointer;"
-        : "margin-left:auto;padding:1px 6px;border:1px solid var(--border-dim);background:var(--bg-input);color:var(--text-muted);font-size:10px;font-weight:600;cursor:pointer;";
+        ? basePill + "border:1px solid #86efac;background:#dcfce7;color:#15803d;font-weight:700;"
+        : basePill + "border:1px solid var(--border-dim);background:var(--bg-input);color:var(--text-muted);font-weight:600;";
 
-const hideBtn = `<button type="button" style="${pillStyle}"
-        title="${isHidden ? "Restore tag/branch to graph weights" : "Hide tag/branch from graph weights"}"
+      const hideBtn = `<button type="button" style="${pillStyle}"
+        title="${isHidden ? "Show tag/branch in graph weights" : "Hide tag/branch from graph weights"}"
         data-prefix="${escapeHtml(item._prefix)}"
-        onclick="toggleHideTreePrefix(event, this.dataset.prefix, ${!isHidden})">${isHidden ? "Restore" : "Hide"}</button>`;
+        onclick="toggleHideTreePrefix(event, this.dataset.prefix, ${!isHidden})">${isHidden ? "Show" : "Hide"}</button>`;
 
       const savedMap = (() => {
         try { return JSON.parse(window.graphState?.settings?.axis_weights || "{}"); } catch (_) { return {}; }
       })();
       const isMetaItem = item._prefix === "#Meta" || item._prefix.startsWith("#Meta:");
       const curWeight = savedMap[item._prefix] !== undefined ? Number(savedMap[item._prefix]) : (isMetaItem ? 0.0 : 1.0);
-      const weightSlider = `<span onclick="event.stopPropagation()" style="display:inline-flex;align-items:center;gap:3px;margin-left:4px;flex-shrink:0;" title="Customize graph weight for ${escapeHtml(item._prefix)}">
-        <input type="range" min="0" max="3" step="0.1" value="${curWeight}"
-               style="width:44px;margin:0;cursor:pointer;"
-               oninput="this.nextElementSibling.textContent = Number(this.value).toFixed(1) + 'x'"
-               onchange="setTreePrefixWeight('${escapeHtml(item._prefix)}', Number(this.value))" />
-        <span style="font-family:var(--font-mono);font-size:9.5px;color:var(--accent);width:26px;text-align:right;">${curWeight.toFixed(1)}x</span>
-      </span>`;
+      const weightSlider = window.showOntologyTreeWeights
+        ? `<span onclick="event.stopPropagation()" style="width:76px;display:inline-flex;align-items:center;justify-content:flex-end;gap:3px;flex-shrink:0;" title="Customize graph weight for ${escapeHtml(item._prefix)}">
+            <input type="range" min="0" max="3" step="0.1" value="${curWeight}"
+                   style="width:44px;margin:0;cursor:pointer;"
+                   oninput="this.nextElementSibling.textContent = Number(this.value).toFixed(1) + 'x'"
+                   onchange="setTreePrefixWeight('${escapeHtml(item._prefix)}', Number(this.value))" />
+            <span style="font-family:var(--font-mono);font-size:9.5px;color:var(--accent);margin-left:2px;margin-right:4px;white-space:nowrap;">${curWeight.toFixed(1)}x</span>
+          </span>`
+        : "";
 
       if (hasChildren) {
         return `
@@ -280,7 +306,19 @@ const hideBtn = `<button type="button" style="${pillStyle}"
     }).join("");
   }
 
-  container.innerHTML = renderLevel(root, 0) || `<p class="muted">No ontology tags yet. Run NLP or Enrich.</p>`;
+  const stickyBar = `
+    <div style="position:sticky;top:0;z-index:4;background:var(--bg-panel);border-bottom:1px solid var(--border-dim);padding:5px 4px;margin-bottom:4px;display:flex;align-items:center;justify-content:space-between;gap:6px;">
+      <button type="button" id="btn-tree-sort" onclick="toggleOntologyTreeSort(event)"
+              style="background:transparent;border:1px solid transparent;color:var(--text-muted);font-size:10.5px;padding:1px 6px;border-radius:3px;cursor:pointer;"
+              onmouseenter="this.style.color='var(--text-main)';this.style.borderColor='var(--border-dim)'"
+              onmouseleave="this.style.color='var(--text-muted)';this.style.borderColor='transparent'">${window.ontologyTreeSortMode === "count" ? "Sort: Size" : "Sort: A-Z"}</button>
+      <button type="button" id="btn-tree-weights" onclick="toggleOntologyTreeWeights(event)"
+              style="background:${window.showOntologyTreeWeights ? "var(--bg-elevated)" : "transparent"};border:1px solid ${window.showOntologyTreeWeights ? "var(--border-dim)" : "transparent"};color:${window.showOntologyTreeWeights ? "var(--accent)" : "var(--text-muted)"};font-size:10.5px;padding:1px 7px;border-radius:3px;cursor:pointer;"
+              onmouseenter="this.style.color='var(--text-main)';this.style.borderColor='var(--border-dim)'"
+              onmouseleave="this.style.color='${window.showOntologyTreeWeights ? "var(--accent)" : "var(--text-muted)"}';this.style.borderColor='${window.showOntologyTreeWeights ? "var(--border-dim)" : "transparent"}'">Weights</button>
+    </div>`;
+  const treeHtml = renderLevel(root, 0) || `<p class="muted">No ontology tags yet. Run NLP or Enrich.</p>`;
+  container.innerHTML = stickyBar + treeHtml;
   syncTreeCheckboxes();
   updateTreeTriggerLabel();
 }
@@ -411,5 +449,12 @@ window.toggleOntologyTreeWeights = function (e) {
   if (btn) btn.style.fontWeight = window.showOntologyTreeWeights ? "700" : "";
   if (typeof buildOntologyTree === "function") buildOntologyTree(window.graphState?.all_tags || []);
 };
+
+
+
+
+
+
+
 
 

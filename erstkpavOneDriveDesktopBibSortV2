@@ -1,0 +1,120 @@
+warning: in the working copy of 'frontend/js/canvas/dither_fx.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'frontend/js/canvas/network_runtime.js', LF will be replaced by CRLF the next time Git touches it
+[1mdiff --git a/frontend/js/canvas/dither_fx.js b/frontend/js/canvas/dither_fx.js[m
+[1mindex 176a18f..fd033c9 100644[m
+[1m--- a/frontend/js/canvas/dither_fx.js[m
+[1m+++ b/frontend/js/canvas/dither_fx.js[m
+[36m@@ -19,7 +19,7 @@[m
+       if (String(id).startsWith("physics_anchor_")) return;[m
+       window._nodeSpawnTimestamps.set(id, now + (stagger ? Math.min(idx * 8, 360) : 0));[m
+     });[m
+[31m-    if (window.network) window.network.redraw();[m
+[32m+[m[32m    if (typeof kickGpuDoorbell === "function") kickGpuDoorbell();[m
+   };[m
+ [m
+   window.markNodesEditedBeacon = function (nodeIds) {[m
+[36m@@ -40,7 +40,7 @@[m
+     const sid = String(nodeId);[m
+     if (window._unreadEditedNodes.delete(sid)) {[m
+       window._nodeSpawnTimestamps.delete(sid);[m
+[31m-      if (window.network) window.network.redraw();[m
+[32m+[m[32m      if (typeof kickGpuDoorbell === "function") kickGpuDoorbell();[m
+     }[m
+   };[m
+ [m
+[36m@@ -119,42 +119,9 @@[m
+     const rcfg = window.BIBSORT_VISUAL?.nodeHighlightRing || { extraRadius: 5, strokeWidth: 1.0, dashPattern: [3, 3] };[m
+     const ecfg = window.BIBSORT_VISUAL?.ellipses || { opacity: 0.9 };[m
+ [m
+[31m-    // Spawn materialization pulse (soft expanding gradient subsumed by screen dither)[m
+[31m-    if (window._nodeSpawnTimestamps.size > 0) {[m
+[31m-      const now = performance.now();[m
+[31m-      const duration = 520;[m
+[31m-      const activeIds = [];[m
+[31m-      for (const [id, start] of window._nodeSpawnTimestamps.entries()) {[m
+[31m-        if (now - start > duration) {[m
+[31m-          window._nodeSpawnTimestamps.delete(id);[m
+[31m-        } else if (now >= start) {[m
+[31m-          activeIds.push(id);[m
+[31m-        }[m
+[31m-      }[m
+[31m-      if (activeIds.length > 0) {[m
+[31m-        const positions = window.network.getPositions(activeIds);[m
+[31m-        const metadata = window.graphState.metadata || {};[m
+[31m-        ctx.save();[m
+[31m-        for (const id of activeIds) {[m
+[31m-          const pos = positions[id];[m
+[31m-          const nodeObj = window.visNodes.get(id);[m
+[31m-          if (!pos || !nodeObj) continue;[m
+[31m-          const progress = Math.min(1, (now - window._nodeSpawnTimestamps.get(id)) / duration);[m
+[31m-          const pCol = metadata[id]?.primary_color || pal.accent;[m
+[31m-          const r = Number(nodeObj.size || 15) * (0.4 + 2.2 * progress);[m
+[31m-          const grad = ctx.createRadialGradient(pos.x, pos.y, 0, pos.x, pos.y, r);[m
+[31m-          grad.addColorStop(0, hexToRgba(pCol, (1 - progress) * 0.95));[m
+[31m-          grad.addColorStop(1, hexToRgba(pCol, 0));[m
+[31m-          ctx.fillStyle = grad;[m
+[31m-          ctx.beginPath();[m
+[31m-          ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);[m
+[31m-          ctx.fill();[m
+[31m-        }[m
+[31m-        ctx.restore();[m
+[31m-        requestAnimationFrame(() => { if (window.network) window.network.redraw(); });[m
+[31m-      } else if (window._nodeSpawnTimestamps.size > 0) {[m
+[31m-        requestAnimationFrame(() => { if (window.network) window.network.redraw(); });[m
+[31m-      }[m
+[32m+[m[32m    // Spawn & doorbell pulses handled by zero-overhead WebGL2 overlay (gpu_doorbell.js)[m
+[32m+[m[32m    if (window._nodeSpawnTimestamps.size > 0 && typeof kickGpuDoorbell === "function") {[m
+[32m+[m[32m      kickGpuDoorbell();[m
+     }[m
+ [m
+     // Dashed ring around hovered/selected node[m
+[36m@@ -224,3 +191,4 @@[m
+ [m
+ [m
+ [m
+[41m+[m
+[1mdiff --git a/frontend/js/canvas/network_runtime.js b/frontend/js/canvas/network_runtime.js[m
+[1mindex 8da5389..aaa213a 100644[m
+[1m--- a/frontend/js/canvas/network_runtime.js[m
+[1m+++ b/frontend/js/canvas/network_runtime.js[m
+[36m@@ -1,4 +1,26 @@[m
+[31m-﻿function attachNetworkEventHandlers() {[m
+[32m+[m[32m﻿window.jumpToNodeSurfLayerIfNeeded = function (nodeId) {[m
+[32m+[m[32m  const surfSt = window._surfLayersState;[m
+[32m+[m[32m  const layers = surfSt?.layers || [];[m
+[32m+[m[32m  if (!layers.length || !nodeId) return;[m
+[32m+[m[32m  const curId = surfSt.activeLayerId || "root";[m
+[32m+[m[32m  const meta = window.graphState?.metadata?.[nodeId];[m
+[32m+[m[32m  const nodeLayerIds = (meta?.tags || [])[m
+[32m+[m[32m    .filter((t) => String(t).startsWith("#Meta:SurfLayer:"))[m
+[32m+[m[32m    .map((t) => String(t).slice("#Meta:SurfLayer:".length));[m
+[32m+[m[32m  const hasBaseTags = (meta?.tags || []).some((t) => !String(t).startsWith("#Meta:"));[m
+[32m+[m[32m  const isBase = hasBaseTags || nodeLayerIds.length === 0;[m
+[32m+[m
+[32m+[m[32m  if (curId === "root" && isBase) return;[m
+[32m+[m[32m  if (curId !== "root") {[m
+[32m+[m[32m    const curLayer = layers.find((l) => l.id === curId);[m
+[32m+[m[32m    if (curLayer?.nodeIds?.has(nodeId) || nodeLayerIds.includes(curId)) return;[m
+[32m+[m[32m  }[m
+[32m+[m[32m  const targetLayer = nodeLayerIds.length > 0 ? nodeLayerIds[nodeLayerIds.length - 1] : "root";[m
+[32m+[m[32m  if (targetLayer !== curId && typeof window.switchSurfLayer === "function") {[m
+[32m+[m[32m    window.switchSurfLayer(targetLayer);[m
+[32m+[m[32m  }[m
+[32m+[m[32m};[m
+[32m+[m[32mfunction attachNetworkEventHandlers() {[m
+   if (!window.network) return;[m
+ [m
+   window.network.on("click", (params) => {[m
+[36m@@ -7,6 +29,7 @@[m
+       window.activeSelectedNode = clickedId;[m
+       window.activeInspectedTag = null;[m
+       window.activeInspectedEdgeId = null;[m
+[32m+[m[32m      if (typeof window.jumpToNodeSurfLayerIfNeeded === "function") window.jumpToNodeSurfLayerIfNeeded(clickedId);[m
+       renderSidebarMetadata(clickedId);[m
+     } else if (params.edges && params.edges.length > 0) {[m
+       const clickedEdgeId = params.edges[0];[m
+[36m@@ -165,3 +188,4 @@[m [mfunction adjustNetworkPhysicsRuntime() {[m
+ [m
+ [m
+ [m
+[41m+[m

@@ -8,60 +8,47 @@
   <link rel="preconnect" href="https://gstatic.com" crossorigin />
   <link href="https://googleapis.com" rel="stylesheet" />
   <script src="/static/js/vendor/vis-network.min.js"></script>
-  <link rel="stylesheet" href="/static/css/style.css?v=283" />
-  <link rel="stylesheet" href="/static/css/components.css?v=283" />
-  <link rel="stylesheet" href="/static/css/skins/hifi_skin.css?v=283" />
-  <link rel="stylesheet" href="/static/css/skins/papercraft_skin.css?v=283" />
-  <link rel="stylesheet" href="/static/css/layout_dock.css?v=283" />
+  <link rel="stylesheet" href="/static/css/style.css?v=402" />
+  <link rel="stylesheet" href="/static/css/components.css?v=402" />
+  <link rel="stylesheet" href="/static/css/skins/hifi_skin.css?v=402" />
+  <link rel="stylesheet" href="/static/css/skins/papercraft_skin.css?v=402" />
+  <link rel="stylesheet" href="/static/css/layout_dock.css?v=402" />
+<script>
+    (function () {
+      var t = localStorage.getItem("bibsort_theme") || "atlas-01";
+      document.documentElement.setAttribute("data-theme", t);
+      document.documentElement.style.backgroundColor = (t === "hm-09" || t === "cb-light") ? "#F3EFF2" : "#131720";
+      document.documentElement.classList.add("ui-booting");
+    })();
+  </script>
+  <style>
+    html.ui-booting #dashboard-wrapper { visibility: hidden !important; }
+  </style>
 </head>
 <body>
   <div id="dashboard-wrapper">
     <div id="left-pane">
-      <div id="filter-bar">
-        <div class="bar-group">
-          <span id="project-sources-group" style="display:inline-flex;align-items:stretch;gap:0;">
-            <button class="btn btn-primary" id="active-project-btn" onclick="openProjectModal()" title="Switch or Create Project" style="width:94px;min-width:94px;max-width:94px;display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;border-top-right-radius:0;border-bottom-right-radius:0;margin-right:0;"><span id="active-project-label">Select Project</span></button>
-            <button class="btn btn-outline" id="btn-batch-pdfs" onclick="triggerBatchPdfPicker()" title="Add .ris, .bib, .csv, .json, or .pdf files to this project" style="border-top-left-radius:0;border-bottom-left-radius:0;border-left:none;margin-left:0;">+ Sources</button>
+      <div id="filter-bar" style="display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;height:40px;box-sizing:border-box;padding:0 14px 0 0;"><div id="app-brand-corner-slot" title="BibSort" style="width:40px;height:42px;flex:0 0 40px;background:var(--bg-panel);margin-bottom:-2px;position:relative;z-index:60;display:flex;align-items:center;justify-content:center;box-sizing:border-box;"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="color:var(--accent, #38bdf8);"><polygon points="12 2.5 19.5 7 4.5 7" fill="currentColor" fill-opacity="0.18"/><polyline points="4.5 7 4.5 9.2 19.5 9.2 19.5 7"/><polyline points="5.8 11.4 3.5 13 20.5 13 18.2 11.4"/><polyline points="3.5 13 3.5 15.2 20.5 15.2 20.5 13"/><polyline points="5.2 17.4 2.5 19.2 21.5 19.2 18.8 17.4"/><polyline points="2.5 19.2 2.5 21.4 21.5 21.4 21.5 19.2"/></svg></div>
+        <div style="display:inline-flex;align-items:center;gap:12px;min-width:0;">
+          <div class="bar-group">
+            <span id="active-project-label" onclick="openProjectModal()" title="Active Project (Click to switch)" style="font-size:11.5px;font-weight:600;color:var(--text-primary);padding:0 6px;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;">Select Project</span>
+          </div>
+          
+        </div>
+
+        <div class="bar-group physics-strip" id="physics-center-group" style="display:inline-flex;align-items:center;justify-content:center;gap:18px;flex-wrap:nowrap;margin:0 auto;">
+          <div class="slider-cell"><div class="slider-meta"><span>Gravity</span><span id="val-gravity">-100</span></div><input type="range" id="physics-gravity" min="-1000" max="-30" value="-100" step="10" oninput="adjustNetworkPhysicsRuntime()" /></div>
+          <div class="slider-cell"><div class="slider-meta"><span>Distance</span><span id="val-distance">140</span></div><input type="range" id="physics-distance" min="50" max="1500" value="140" step="10" oninput="adjustNetworkPhysicsRuntime()" /></div>
+          <div class="slider-cell"><div class="slider-meta"><span>Dampen</span><span id="val-damping">0.55</span></div><input type="range" id="physics-damping" min="10" max="100" value="55" step="5" oninput="adjustNetworkPhysicsRuntime()" /></div>
+        </div>
+
+        <div class="bar-group" id="history-right-group" style="display:inline-flex;align-items:center;position:relative;flex-shrink:0;">
+          <span id="undo-redo-group" style="display:inline-flex;align-items:stretch;">
+            <button class="btn btn-outline" id="btn-undo" onclick="performUndo()" title="Undo last edit (Ctrl+Z)" style="padding:4px 8px;display:inline-flex;align-items:center;justify-content:center;border-top-right-radius:0;border-bottom-right-radius:0;" disabled><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="5.5 3.5 2.5 6.5 5.5 9.5"/><path d="M2.5 6.5h6.5a4.5 4.5 0 1 1 0 9H6.5"/></svg></button>
+            <button class="btn btn-outline" id="btn-redo" onclick="performRedo()" title="Redo last edit (Ctrl+Y)" style="padding:4px 8px;display:inline-flex;align-items:center;justify-content:center;border-left:none;border-radius:0;" disabled><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="10.5 3.5 13.5 6.5 10.5 9.5"/><path d="M13.5 6.5H7a4.5 4.5 0 1 0 0 9h2.5"/></svg></button>
+            <button class="btn btn-outline" id="btn-history-menu" onclick="toggleActionHistoryDropdown(event)" title="Action History" style="padding:4px 6px;display:inline-flex;align-items:center;justify-content:center;border-left:none;border-top-left-radius:0;border-bottom-left-radius:0;font-size:10px;">▾</button>
           </span>
-          <input type="file" id="batch-pdf-input" accept=".ris,.bib,.json,.csv,.pdf" multiple class="hidden" onchange="uploadPdfBatchFiles(this.files)" />
-          <button class="btn btn-primary" onclick="openExportModal()">[SAVE]</button>
-        </div>
-
-        <div class="bar-group bar-divider">
-          <select id="search-field" onchange="executeCombinedFilter()" style="width:82px;min-width:82px;max-width:82px;padding-left:4px;padding-right:4px;">
-            <option value="all">All Fields</option>
-            <option value="authors">Author(s)</option>
-            <option value="title">Title</option>
-            <option value="abstract">Abstract/Summary</option>
-            <option value="notes">Notes</option>
-          </select>
-          <input type="text" id="search-input" oninput="executeCombinedFilter()" placeholder="Filter library..." />
-        </div>
-
-        <div class="bar-group bar-divider physics-strip" id="physics-and-history-group" style="display:inline-flex;align-items:center;gap:10px;flex-wrap:nowrap;">
-          <div class="slider-cell">
-            <div class="slider-meta"><span>Gravity</span><span id="val-gravity">-100</span></div>
-            <input type="range" id="physics-gravity" min="-1000" max="-30" value="-100" step="10" oninput="adjustNetworkPhysicsRuntime()" />
-          </div>
-          <div class="slider-cell">
-            <div class="slider-meta"><span>Distance</span><span id="val-distance">140</span></div>
-            <input type="range" id="physics-distance" min="50" max="1500" value="140" step="10" oninput="adjustNetworkPhysicsRuntime()" />
-          </div>
-          <div class="slider-cell">
-            <div class="slider-meta"><span>Dampen</span><span id="val-damping">0.55</span></div>
-            <input type="range" id="physics-damping" min="10" max="100" value="55" step="5" oninput="adjustNetworkPhysicsRuntime()" />
-          </div>
-          <div class="slider-cell" id="timeline-hud" style="width:96px;min-width:96px;max-width:96px;">
-            <div class="slider-meta"><span>Years</span><span id="timeline-year-label" style="cursor:pointer;white-space:nowrap;" onclick="resetTimelineFilter()" title="Click to reset full year range">1990—2026</span></div>
-            <div class="dual-range-wrap">
-              <div class="dual-range-track"></div>
-              <div class="dual-range-fill" id="timeline-range-fill"></div>
-              <input type="range" id="timeline-min-slider" min="1990" max="2026" value="1990" oninput="onTimelineRangeInput('min')" />
-              <input type="range" id="timeline-max-slider" min="1990" max="2026" value="2026" oninput="onTimelineRangeInput('max')" />
-            </div>
-          </div>
-        
-          <span style="border-left:1px solid var(--border-hard);padding-left:10px;display:inline-flex;align-items:center;"><span id="undo-redo-group"><button class="btn btn-outline" id="btn-undo" onclick="performUndo()" title="Undo last edit (Ctrl+Z)" disabled>Undo</button><button class="btn btn-outline" id="btn-redo" onclick="performRedo()" title="Redo last edit (Ctrl+Y)" disabled>Redo</button></span></span>
+          <div id="action-history-popover" class="hidden" style="position:absolute;top:calc(100% + 6px);right:0;z-index:1200;width:270px;max-height:320px;overflow-y:auto;background:var(--bg-panel);border:1px solid var(--border-hard);border-radius:4px;box-shadow:0 8px 24px rgba(0,0,0,0.45);padding:6px;font-size:11px;"></div>
         </div>
       </div>
 
@@ -77,23 +64,40 @@
     <aside id="right-sidebar" style="display:flex;flex-direction:column;overflow:hidden;">
       <div id="sidebar-tree-dock" style="flex:0 0 42%;min-height:80px;max-height:85%;display:flex;flex-direction:column;background:var(--bg-panel);">
         <div id="sidebar-tree-header" class="tree-popover-header" style="flex:0 0 auto;display:flex;justify-content:space-between;align-items:center;padding:0 10px;box-sizing:border-box;">
-          <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+          <div style="display:flex;align-items:center;gap:7px;min-width:0;">
             <span style="font-weight:700;">Ontology Tree</span>
-            <span id="tree-trigger-text" class="muted" style="font-size:10.5px;">0/0</span>
-          </div>
-          <div style="display:flex;gap:8px;align-items:center;flex-shrink:0;">
-            <button class="btn-link" id="btn-tree-weights" onclick="toggleOntologyTreeWeights(event)">Weights</button>
-            <button class="btn-link" id="btn-tree-sort" onclick="toggleOntologyTreeSort(event)">Sort: A-Z</button>
-            <button class="btn-link" onclick="clearOntologyTreeSelection(event)">Clear</button>
+            <span id="tree-trigger-text" class="muted" style="font-size:10.5px;font-family:var(--font-mono, monospace);">0/0</span>
           </div>
         </div>
-        <div id="ontology-tree-body" style="flex:1 1 auto;min-height:0;overflow-y:auto;padding:6px 8px;"></div>
+      <div id="ontology-tree-body" style="flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-gutter:stable;padding:0 8px 8px 8px;"></div>
       </div>
       <div id="sidebar-split-handle" title="Drag up or down to resize Ontology Tree"
            style="flex:0 0 6px;cursor:row-resize;background:var(--bg-elevated);border-top:1px solid var(--border-hard);border-bottom:1px solid var(--border-hard);display:flex;align-items:center;justify-content:center;user-select:none;">
         <span style="width:28px;height:2px;background:var(--border-hard);display:block;opacity:0.75;"></span>
       </div>
-      <div id="sidebar-inspector-dock" style="flex:1 1 auto;min-height:80px;display:flex;flex-direction:column;background:var(--bg-panel);overflow:hidden;"><div id="sidebar-inspector-header" class="tree-popover-header" style="flex:0 0 auto;height:36px;min-height:36px;display:flex;justify-content:space-between;align-items:center;padding:0 10px;box-sizing:border-box;"><span style="font-weight:700;">Inspector</span></div><div id="sidebar-content" style="flex:1 1 auto;min-height:0;overflow-y:auto;"><div class="empty-state">Select a branch above or click a node/edge on the canvas to inspect records.</div></div></div>
+      <div id="sidebar-inspector-dock" style="flex:1 1 auto;min-height:80px;display:flex;flex-direction:column;background:var(--bg-panel);overflow:hidden;"><div id="sidebar-inspector-header" class="tree-popover-header" style="flex:0 0 auto;height:36px;min-height:36px;display:flex;justify-content:space-between;align-items:center;padding:0 10px;box-sizing:border-box;"><span style="font-weight:700;">Inspector</span></div><div id="sidebar-content" style="flex:1 1 auto;min-height:0;overflow-y:auto;">
+          <div id="all-citations-sticky-bar" style="position:sticky;top:0;z-index:5;background:var(--bg-panel);border-bottom:1px solid var(--border-dim);padding:7px 10px;display:flex;flex-direction:column;gap:6px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:nowrap;">
+              <span id="all-citations-count-lbl" style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-muted);white-space:nowrap;flex-shrink:0;">All Citations (0)</span>
+              <div id="timeline-hud" style="flex:1 1 auto;min-width:110px;max-width:175px;display:flex;align-items:center;gap:6px;margin:0;padding:0 4px;border:none;background:transparent;">
+                <span id="timeline-year-label" style="font-size:10px;font-family:var(--font-mono, monospace);color:var(--text-muted);cursor:pointer;white-space:nowrap;flex-shrink:0;" onclick="resetTimelineFilter()" title="Click to reset full year range">1990—2026</span>
+                <div class="dual-range-wrap" style="flex:1 1 auto;height:14px;margin:0;border:none;background:transparent;">
+                  <div class="dual-range-track" style="height:2px;opacity:0.45;"></div>
+                  <div class="dual-range-fill" id="timeline-range-fill" style="height:2px;"></div>
+                  <input type="range" id="timeline-min-slider" min="1990" max="2026" value="1990" oninput="onTimelineRangeInput('min')" />
+                  <input type="range" id="timeline-max-slider" min="1990" max="2026" value="2026" oninput="onTimelineRangeInput('max')" />
+                </div>
+              </div>
+              <select id="all-citations-sort-sel" onchange="window._allCitationsSort=this.value;renderSidebarMetadata(null);" style="font-size:10.5px;padding:1px 5px;height:22px;flex-shrink:0;">
+                <option value="author">Author A–Z</option>
+                <option value="year_desc">Year ↓</option>
+                <option value="year_asc">Year ↑</option>
+              </select>
+            </div>
+            <input id="all-citations-filter-inp" type="text" placeholder="Filter citations..." oninput="window._allCitationsQuery=this.value;renderSidebarMetadata(null);" style="width:100%;box-sizing:border-box;font-size:11px;padding:3px 7px;height:24px;" />
+          </div>
+          <div id="all-citations-list-host"></div>
+        </div></div>
     </aside>
   </div>
 
@@ -151,6 +155,7 @@
 
         <label class="field-label">Visual Theme</label>
                 <select id="settings-ui-theme" onchange="previewVisualAppearance()">
+          <option value="atlas-01">AT 01 // Map of arXiv (Atlas Dark)</option>
           <option value="hm-10">HM 10 // Nanga Parbat (Night)</option>
           <option value="hm-09">HM 09 // Dhaulagiri (Dusk)</option>
           <option value="hm-08">HM 08 // Annapurna (Golden Hour)</option>
@@ -351,36 +356,161 @@
     </div>
   </div>
 
-  <script src="/static/js/core/visual_config.js?v=283"></script>
-  <script src="/static/js/core/theme_palettes.js?v=283"></script>
-  <script src="/static/js/core/theme_ui.js?v=283"></script>
-  <script src="/static/js/sidebar/tree_filter.js?v=283"></script>
-  <script src="/static/js/canvas/labels.js?v=283"></script>
-  <script src="/static/js/canvas/edge_styling.js?v=283"></script>
-  <script src="/static/js/canvas/filter.js?v=283"></script>
-  <script src="/static/js/sidebar/sidebar.js?v=283"></script>
-  <script src="/static/js/sidebar/sidebar_provenance.js?v=283"></script>
-  <script src="/static/js/sidebar/sidebar_nav_history.js?v=283"></script>
-  <script src="/static/js/sidebar/sidebar_tag_picker.js?v=283"></script>
-  <script src="/static/js/sidebar/sidebar_cluster_inspector.js?v=283"></script>
-  <script src="/static/js/sidebar/sidebar_edge_inspector.js?v=283"></script>
-  <script src="/static/js/canvas/screen_dither.js?v=283"></script>
-  <script src="/static/js/canvas/dither_fx.js?v=283"></script>
-  <script src="/static/js/canvas/network_runtime.js?v=283"></script>
-  <script src="/static/js/modals/history_ui.js?v=283"></script>
-  <script src="/static/js/canvas/graph.js?v=283"></script>
-  <script src="/static/js/modals/projects_ui.js?v=283"></script>
-  <script src="/static/js/modals/pipeline_circuit.js?v=283"></script>
-  <script src="/static/js/core/skin_morph.js?v=283"></script>
-  <script src="/static/js/modals/settings_ui.js?v=283"></script>
-  <script src="/static/js/modals/pdf_drop.js?v=283"></script>
-  <script src="/static/js/sidebar/sidebar_resizer.js?v=283"></script>
-  <script src="/static/js/canvas/timeline.js?v=283"></script>
-  <script src="/static/js/core/pdf_viewer.js?v=283"></script>
-  <script src="/static/js/core/panel_dock.js?v=283"></script>
-  <script src="/static/js/core/actions.js?v=283"></script>
+  <script src="/static/js/core/visual_config.js?v=402"></script>
+  <script src="/static/js/core/theme_palettes.js?v=402"></script>
+  <script src="/static/js/core/theme_ui.js?v=402"></script>
+  <script src="/static/js/sidebar/tree_filter.js?v=402"></script>
+  <script src="/static/js/canvas/labels.js?v=402"></script>
+<script src="/static/js/canvas/domain_legend.js?v=402"></script>
+<script src="/static/js/canvas/camera_controls.js?v=402"></script>
+  <script src="/static/js/canvas/edge_styling.js?v=402"></script>
+  <script src="/static/js/canvas/filter.js?v=402"></script>
+  <script src="/static/js/sidebar/sidebar.js?v=402"></script>
+  <script src="/static/js/sidebar/sidebar_provenance.js?v=402"></script>
+  <script src="/static/js/sidebar/sidebar_nav_history.js?v=402"></script>
+  <script src="/static/js/sidebar/sidebar_tag_picker.js?v=402"></script>
+  <script src="/static/js/sidebar/sidebar_cluster_inspector.js?v=402"></script>
+  <script src="/static/js/sidebar/sidebar_edge_inspector.js?v=402"></script>
+  <script src="/static/js/canvas/screen_dither.js?v=402"></script>
+  <script src="/static/js/canvas/gpu_doorbell.js?v=402"></script>
+<script src="/static/js/canvas/dither_fx.js?v=402"></script>
+  <script src="/static/js/canvas/network_runtime.js?v=402"></script>
+  <script src="/static/js/modals/history_ui.js?v=402"></script>
+  <script src="/static/js/canvas/graph.js?v=402"></script>
+  <script src="/static/js/modals/projects_ui.js?v=402"></script>
+  <script src="/static/js/modals/pipeline_circuit.js?v=402"></script>
+  <script src="/static/js/core/skin_morph.js?v=402"></script>
+  <script src="/static/js/modals/settings_ui.js?v=402"></script>
+  <script src="/static/js/modals/pdf_drop.js?v=402"></script>
+  <script src="/static/js/sidebar/sidebar_resizer.js?v=402"></script>
+  <script src="/static/js/canvas/timeline.js?v=402"></script>
+  <script src="/static/js/core/surf_layers.js?v=402"></script>
+  <script src="/static/js/core/pdf_viewer.js?v=402"></script>
+  <script src="/static/js/core/panel_dock.js?v=402"></script>
+  <script src="/static/js/core/actions.js?v=402"></script>
 </body>
 </html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

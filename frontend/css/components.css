@@ -116,7 +116,7 @@ select, input[type="text"], input[type="password"], input[type="file"] {
 .muted { color: var(--text-muted); font-size: 11px; margin: 2px 0; }
 .check-row { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; margin: 8px 0; }
 .indent-row { padding-left: 22px; margin-bottom: 10px; }
-#status-toast { position: absolute; bottom: 14px; left: 14px; background: var(--bg-panel); color: var(--text-bright); border: 2px solid var(--border-hard); box-shadow: var(--shadow-pixel); padding: 8px 12px; font-size: 12px; font-weight: 700; z-index: 50; }
+#status-toast { position: absolute; bottom: 14px; right: 14px; background: var(--bg-panel); color: var(--text-bright); border: 2px solid var(--border-hard); box-shadow: var(--shadow-pixel); padding: 8px 12px; font-size: 12px; font-weight: 700; z-index: 50; }
 
 /* Sidebar Tag Picker Popover */
 .sidebar-tag-picker {
@@ -151,3 +151,6 @@ select, input[type="text"], input[type="password"], input[type="file"] {
   cursor: not-allowed;
   pointer-events: none;
 }
+
+
+

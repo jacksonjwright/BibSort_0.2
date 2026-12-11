@@ -19,7 +19,7 @@
       if (String(id).startsWith("physics_anchor_")) return;
       window._nodeSpawnTimestamps.set(id, now + (stagger ? Math.min(idx * 8, 360) : 0));
     });
-    if (window.network) window.network.redraw();
+    if (typeof kickGpuDoorbell === "function") kickGpuDoorbell();
   };
 
   window.markNodesEditedBeacon = function (nodeIds) {
@@ -40,7 +40,7 @@
     const sid = String(nodeId);
     if (window._unreadEditedNodes.delete(sid)) {
       window._nodeSpawnTimestamps.delete(sid);
-      if (window.network) window.network.redraw();
+      if (typeof kickGpuDoorbell === "function") kickGpuDoorbell();
     }
   };
 
@@ -119,42 +119,9 @@
     const rcfg = window.BIBSORT_VISUAL?.nodeHighlightRing || { extraRadius: 5, strokeWidth: 1.0, dashPattern: [3, 3] };
     const ecfg = window.BIBSORT_VISUAL?.ellipses || { opacity: 0.9 };
 
-    // Spawn materialization pulse (soft expanding gradient subsumed by screen dither)
-    if (window._nodeSpawnTimestamps.size > 0) {
-      const now = performance.now();
-      const duration = 520;
-      const activeIds = [];
-      for (const [id, start] of window._nodeSpawnTimestamps.entries()) {
-        if (now - start > duration) {
-          window._nodeSpawnTimestamps.delete(id);
-        } else if (now >= start) {
-          activeIds.push(id);
-        }
-      }
-      if (activeIds.length > 0) {
-        const positions = window.network.getPositions(activeIds);
-        const metadata = window.graphState.metadata || {};
-        ctx.save();
-        for (const id of activeIds) {
-          const pos = positions[id];
-          const nodeObj = window.visNodes.get(id);
-          if (!pos || !nodeObj) continue;
-          const progress = Math.min(1, (now - window._nodeSpawnTimestamps.get(id)) / duration);
-          const pCol = metadata[id]?.primary_color || pal.accent;
-          const r = Number(nodeObj.size || 15) * (0.4 + 2.2 * progress);
-          const grad = ctx.createRadialGradient(pos.x, pos.y, 0, pos.x, pos.y, r);
-          grad.addColorStop(0, hexToRgba(pCol, (1 - progress) * 0.95));
-          grad.addColorStop(1, hexToRgba(pCol, 0));
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.restore();
-        requestAnimationFrame(() => { if (window.network) window.network.redraw(); });
-      } else if (window._nodeSpawnTimestamps.size > 0) {
-        requestAnimationFrame(() => { if (window.network) window.network.redraw(); });
-      }
+    // Spawn & doorbell pulses handled by zero-overhead WebGL2 overlay (gpu_doorbell.js)
+    if (window._nodeSpawnTimestamps.size > 0 && typeof kickGpuDoorbell === "function") {
+      kickGpuDoorbell();
     }
 
     // Dashed ring around hovered/selected node
@@ -217,6 +184,7 @@
     requestAnimationFrame(step);
   };
 })();
+
 
 
 

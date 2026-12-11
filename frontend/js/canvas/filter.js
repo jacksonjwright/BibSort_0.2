@@ -1,4 +1,5 @@
-﻿function blendNodeFauxTransparent(fgHex, ratio) {
+﻿window._frozenLayerCoords = window._frozenLayerCoords || {};
+function blendNodeFauxTransparent(fgHex, ratio) {
   const bgHex = typeof window.getCanvasBgHex === "function" ? window.getCanvasBgHex() : "#0f172a";
   if (typeof blendHexOpaque === "function") return blendHexOpaque(bgHex, fgHex, ratio);
   const parse = (h) => {
@@ -111,28 +112,77 @@ function executeCombinedFilter() {
     const nYear = parseInt(String(meta?.year || "").slice(0, 4), 10);
     const inTimeWindow = !win || !Number.isFinite(nYear) || (nYear >= win.start && nYear <= win.end);
 
-    let isHighlighted = inTimeWindow;
+    const surfSt = window._surfLayersState;
+    const layers = surfSt?.layers || [];
+    const activeSurfId = surfSt?.activeLayerId || "root";
+    const ancestorChain = activeSurfId === "root"
+      ? []
+      : (typeof window.getSurfAncestorChain === "function" ? window.getSurfAncestorChain(activeSurfId) : [activeSurfId]);
+    const immediateParentId = ancestorChain.length >= 2 ? ancestorChain[ancestorChain.length - 2] : (ancestorChain.length === 1 ? "root" : null);
+
+    const activeSurfEdgeNodes = new Set();
+    if (activeSurfId !== "root") {
+      const targetRat = `SurfLayer:${activeSurfId}`;
+      (window.graphState?.edges || []).forEach((e) => {
+        if (String(e.stance_rationale || "") === targetRat) {
+          activeSurfEdgeNodes.add(String(e.from));
+          activeSurfEdgeNodes.add(String(e.to));
+        }
+      });
+    }
+
+    const nodeLayerIds = (meta?.tags || [])
+      .filter((t) => String(t).startsWith("#Meta:SurfLayer:"))
+      .map((t) => String(t).slice("#Meta:SurfLayer:".length));
+    const hasRealCuratedTags = (meta?.tags || []).some((t) => !String(t).startsWith("#Meta:"));
+    const isBaseNode = hasRealCuratedTags || nodeLayerIds.length === 0;
+
+    let isVisibleInLayerStack = true;
+    let isActivePaneNode = true;
+    if (layers.length > 0) {
+      if (activeSurfId === "root") {
+        isVisibleInLayerStack = isBaseNode;
+        isActivePaneNode = isBaseNode;
+      } else {
+        const activeLayerObj = layers.find((l) => l.id === activeSurfId);
+        const inActive = Boolean(
+          activeLayerObj?.nodeIds?.has(n.id) ||
+          nodeLayerIds.includes(activeSurfId) ||
+          activeSurfEdgeNodes.has(String(n.id))
+        );
+        const inAncestorPane = immediateParentId === "root" ? isBaseNode : (immediateParentId ? nodeLayerIds.includes(immediateParentId) : false);
+        isVisibleInLayerStack = inActive || inAncestorPane;
+        isActivePaneNode = inActive;
+      }
+    }
+    const isFrozenLowerPane = isVisibleInLayerStack && !isActivePaneNode;
+    if (!isActivePaneNode && window.network && !window._frozenLayerCoords[n.id]) { const curP = window.network.getPositions([n.id])[n.id]; if (curP && Number.isFinite(curP.x)) window._frozenLayerCoords[n.id] = { x: curP.x, y: curP.y }; } else if (isActivePaneNode && activeSurfId === "root") { delete window._frozenLayerCoords[n.id]; }
+    let isHighlighted = inTimeWindow && isActivePaneNode;
     if (hasFilter && !matchedIds.has(n.id)) isHighlighted = false;
     if (focusNodeId && !citationNeighbors.has(n.id)) isHighlighted = false;
 
-    const fillAlpha = isFocused
+    const paneScale = isFrozenLowerPane ? 0.13 : 1.0;
+    const fillAlpha = paneScale * (isFocused
       ? ncfg.focusedFillOpacity
       : (isCitNeighbor
           ? ncfg.fillOpacity
           : (isOntNeighbor
               ? 0.18
-              : (!isHighlighted ? (inTimeWindow ? 0.05 : 0.025) : ncfg.fillOpacity)));
+              : (!isHighlighted ? (inTimeWindow ? 0.05 : 0.025) : ncfg.fillOpacity))));
 
-    const borderAlpha = (isFocused || isCitNeighbor || (!focusNodeId && isHighlighted))
+    const borderAlpha = paneScale * ((isFocused || isCitNeighbor || (!focusNodeId && isHighlighted))
       ? 1.0
-      : (!inTimeWindow ? 0.08 : (isOntNeighbor ? 0.36 : 0.14));
-    const labelAlpha = (isFocused || isCitNeighbor || (!focusNodeId && isHighlighted))
-      ? 1.0
-      : (isOntNeighbor ? 0.40 : 0.18);
+      : (!inTimeWindow ? 0.08 : (isOntNeighbor ? 0.36 : 0.14)));
+    const labelAlpha = isFrozenLowerPane
+      ? 0
+      : ((isFocused || isCitNeighbor || (!focusNodeId && isHighlighted))
+          ? 1.0
+          : (isOntNeighbor ? 0.40 : 0.18));
 
     nodeUpdates.push({
       id: n.id,
-      size: computeConfiguredNodeSize(meta),
+      hidden: !isActivePaneNode, _isBlurredUnderlay: isFrozenLowerPane, _underlayColor: baseColor,
+      size: isFrozenLowerPane ? Math.max(5, computeConfiguredNodeSize(meta) * 0.85) : computeConfiguredNodeSize(meta), physics: isActivePaneNode, fixed: isActivePaneNode ? false : { x: true, y: true }, ...( !isActivePaneNode && window._frozenLayerCoords[n.id] ? { x: window._frozenLayerCoords[n.id].x, y: window._frozenLayerCoords[n.id].y } : {} ),
       opacity: 1.0,
       borderWidth: Math.min(3.2, 2.0 / Math.max(0.55, window.network ? window.network.getScale() : 1.0)),
       borderWidthSelected: Math.min(3.2, 2.0 / Math.max(0.55, window.network ? window.network.getScale() : 1.0)),
@@ -156,9 +206,44 @@ function executeCombinedFilter() {
     });
   });
 
+  const _physWasEnabled = Boolean(window.network?.physics?.physicsEnabled);
+  if (window.network && _physWasEnabled && !window.activeDraggingAnchorId && !window._surfForceSim) {
+    window.network.setOptions({ physics: { enabled: false } });
+  }
   window.visNodes.update(nodeUpdates);
+  if (window.network && window._frozenLayerCoords) {
+    nodeUpdates.forEach((u) => {
+      if (!u.physics) {
+        const c = window._frozenLayerCoords[u.id];
+        if (c && Number.isFinite(c.x)) window.network.moveNode(u.id, c.x, c.y);
+      }
+    });
+  }
   renderStyledEdges(matchedIds);
+  if (window.network && _physWasEnabled && !window.activeDraggingAnchorId && !window._surfForceSim) {
+    window.network.physics.physicsEnabled = true;
+    window.network.redraw();
+  }
+  if (!window.activeSelectedNode && !window.activeInspectedEdgeId && !window.activeInspectedTag && document.getElementById("all-citations-timeline-slot") && typeof renderSidebarMetadata === "function") {
+    renderSidebarMetadata(null);
+  }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

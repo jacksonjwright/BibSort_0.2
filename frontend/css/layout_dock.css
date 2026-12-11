@@ -1,7 +1,7 @@
 ﻿#dashboard-wrapper { display: flex !important; flex-direction: row !important; width: 100vw !important; height: 100vh !important; overflow: hidden !important; }
     #left-pane { flex: 1 1 auto !important; min-width: 0 !important; height: 100vh !important; display: flex !important; flex-direction: column !important; position: relative !important; }
     #mynetwork { flex: 1 1 auto !important; width: 100% !important; height: 100% !important; min-height: 0 !important; position: relative !important; }
-    #right-sidebar { flex: 0 0 500px !important; width: 500px !important; max-width: 34vw !important; height: 100vh !important; display: flex !important; flex-direction: column !important; }
+    #right-sidebar { flex: 0 0 500px !important; width: 500px !important; max-width: 50vw !important; height: 100vh !important; display: flex !important; flex-direction: column !important; }
     .check-row input[type="checkbox"] { width: auto !important; flex-shrink: 0; }      .dual-range-wrap { position: relative; width: 100%; height: 14px; display: flex; align-items: center; }
     .dual-range-track { position: absolute; left: 0; right: 0; height: 3px; background: var(--border-strong); border-radius: 2px; }
     .dual-range-fill { position: absolute; height: 3px; background: var(--accent); border-radius: 2px; }
@@ -133,7 +133,82 @@ html[data-ui-skin] .modal-header h3,
   padding-bottom: 4px !important;
   box-sizing: border-box !important;
 }
-
-
-
+/* Thin, theme-appropriate scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-hard) transparent;
+}
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-hard);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--accent);
+}
+#status-toast {
+  position: absolute !important;
+  bottom: 12px !important;
+  right: 12px !important;
+  left: auto !important;
+  background: color-mix(in srgb, var(--bg-panel) 88%, transparent) !important;
+  color: var(--text-main) !important;
+  border: 1px solid var(--border-dim) !important;
+  border-radius: 4px !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22) !important;
+  backdrop-filter: blur(6px);
+  padding: 6px 11px !important;
+  font-family: var(--font-sans, inherit) !important;
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  z-index: 50 !important;
+}
+/* Strip the box around the inline timeline range slider */
+#timeline-hud,
+#timeline-hud .dual-range-wrap {
+  border: none !important;
+  outline: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+#timeline-hud .dual-range-wrap input[type="range"]::-webkit-slider-thumb {
+  width: 9px !important;
+  height: 9px !important;
+  border-radius: 50% !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+#timeline-hud .dual-range-wrap input[type="range"]::-moz-range-thumb {
+  width: 9px !important;
+  height: 9px !important;
+  border-radius: 50% !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+#timeline-hud input[type="range"] {
+  border: none !important;
+  outline: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+#inspector-delete-record-btn {
+  border: 1px solid rgba(220, 38, 38, 0.72) !important;
+  color: #f87171 !important;
+  background: rgba(220, 38, 38, 0.14) !important;
+  box-shadow: none !important;
+}
+#inspector-delete-record-btn:hover {
+  border-color: #ef4444 !important;
+  color: #fca5a5 !important;
+  background: rgba(220, 38, 38, 0.28) !important;
+}
 

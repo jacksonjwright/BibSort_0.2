@@ -82,7 +82,7 @@ class GraphBuilderService:
         return round(min(52.0, max(11.0, scaled)), 1)
 
     @classmethod
-    def build_graph_payload(cls, db: ProjectDatabase) -> dict:
+    def build_graph_payload(cls, db: ProjectDatabase, include_surf_layers: set[str] | None = None) -> dict:
         sources = db.conn.execute("SELECT * FROM sources").fetchall()
         nlp_map = {
             r["source_id"]: dict(r)
@@ -94,7 +94,7 @@ class GraphBuilderService:
         }
         settings = db.get_all_settings()
         min_shared = int(settings.get("min_shared_tags_for_edge", 1))
-        hidden_tags = set(settings.get("hidden_tags", []))
+        raw_hidden = set(settings.get("hidden_tags", []))
 
         tag_rows = db.conn.execute(
             "SELECT source_id, tag, origin FROM source_tags WHERE is_active = 1"
@@ -127,6 +127,24 @@ class GraphBuilderService:
             axis_weights = json.loads(settings.get("axis_weights") or "{}")
         except Exception:
             axis_weights = {}
+        wanted_layers = set(include_surf_layers or [])
+        raw_sm = settings.get("surf_layers_meta"); surf_meta_map = json.loads(raw_sm) if isinstance(raw_sm, str) and raw_sm.strip() else (raw_sm if isinstance(raw_sm, dict) else {})
+        surf_layer_members: dict[str, set[str]] = {k: set() for k in surf_meta_map.keys()} if isinstance(surf_meta_map, dict) else {}
+        for tr in tag_rows:
+            t_val = str(tr["tag"] or "")
+            if t_val.startswith("#Meta:SurfLayer:"):
+                lid = t_val[len("#Meta:SurfLayer:"):]
+                surf_layer_members.setdefault(lid, set()).add(tr["source_id"])
+        for (ea, eb), erec in stored_edges.items():
+            erat = str(erec.get("stance_rationale") or "")
+            if erat.startswith("SurfLayer:"):
+                lid = erat[len("SurfLayer:"):]
+                surf_layer_members.setdefault(lid, set()).update([ea, eb])
+        surf_layer_counts: dict[str, int] = {}
+        for lid, members in surf_layer_members.items():
+            anc = (surf_meta_map.get(lid) or {}).get("anchor_id") if isinstance(surf_meta_map, dict) else None
+            surf_layer_counts[lid] = len([m for m in members if m != anc])
+
         nodes = []
         metadata_registry = {}
         cluster_anchors = set()
@@ -141,6 +159,11 @@ class GraphBuilderService:
                 t_objs.append({"tag": "#Meta:Provenance:Workflow_DAG", "origin": "provenance"})
                 all_tree_tags.add("#Meta:Provenance:Workflow_DAG")
             tags_list = [t["tag"] for t in t_objs]
+            surf_lids = {t[len("#Meta:SurfLayer:"):] for t in tags_list if t.startswith("#Meta:SurfLayer:")}
+            has_non_meta = any(not t.startswith("#Meta:") for t in tags_list)
+            member_of_wanted = any(sid in surf_layer_members.get(wl, set()) for wl in wanted_layers)
+            if surf_lids and not has_non_meta and not (surf_lids & wanted_layers) and not member_of_wanted:
+                continue
 
             node_color = cls._pick_primary_color(tags_list, palette)
             ext_cits = int(s["citation_count"] or 0)
@@ -149,7 +172,7 @@ class GraphBuilderService:
 
             for t in tags_list:
                 # Exclude #Meta:* and #Medium:* from physics anchors & floating labels
-                if t not in hidden_tags and (not t.startswith(cls.UNWEIGHTED_PREFIXES) or cls.compute_tag_weight(t, axis_weights) > 0):
+                if t not in raw_hidden and not any(t.startswith(h + ":") for h in raw_hidden) and (not t.startswith(cls.UNWEIGHTED_PREFIXES) or cls.compute_tag_weight(t, axis_weights) > 0):
                     cluster_anchors.add(t)
 
             label = cls.format_citation_label(s["authors"], s["year"])
@@ -220,25 +243,14 @@ class GraphBuilderService:
         except Exception:
             axis_weights = {}
         visible_edges = []
-        source_ids = [s["id"] for s in sources]
-
-        for i in range(len(source_ids)):
-            for j in range(i + 1, len(source_ids)):
-                a, b = source_ids[i], source_ids[j]
-                tags_a = {t for t in metadata_registry[a]["tags"] if not t.startswith(cls.UNWEIGHTED_PREFIXES) or cls.compute_tag_weight(t, axis_weights) > 0}
-                tags_b = {t for t in metadata_registry[b]["tags"] if not t.startswith(cls.UNWEIGHTED_PREFIXES) or cls.compute_tag_weight(t, axis_weights) > 0}
-                shared = sorted(list(tags_a.intersection(tags_b)))
-
-                ab_rec = stored_edges.get((a, b))
-                ba_rec = stored_edges.get((b, a))
-
-                if len(shared) >= min_shared or ab_rec or ba_rec:
-                    if ab_rec:
-                        visible_edges.append(cls._format_edge(a, b, shared, ab_rec, axis_weights))
-                    if ba_rec:
-                        visible_edges.append(cls._format_edge(b, a, shared, ba_rec, axis_weights))
-                    if not ab_rec and not ba_rec:
-                        visible_edges.append(cls._format_edge(a, b, shared, None, axis_weights))
+        valid_ids = set(metadata_registry.keys())
+        for (a, b), rec in stored_edges.items():
+            if a not in valid_ids or b not in valid_ids or a == b:
+                continue
+            tags_a = {t for t in metadata_registry[a]["tags"] if not t.startswith(cls.UNWEIGHTED_PREFIXES) or cls.compute_tag_weight(t, axis_weights) > 0}
+            tags_b = {t for t in metadata_registry[b]["tags"] if not t.startswith(cls.UNWEIGHTED_PREFIXES) or cls.compute_tag_weight(t, axis_weights) > 0}
+            shared = sorted(list(tags_a.intersection(tags_b)))
+            visible_edges.append(cls._format_edge(a, b, shared, rec, axis_weights))
 
         all_tree_tags = {"#Meta:Attachments" if t == "#Meta:PDF_Available" else t for t in all_tree_tags}
         tag_weights_map = {t: round(cls.compute_tag_weight(t, axis_weights), 2) for t in all_tree_tags}
@@ -250,8 +262,9 @@ class GraphBuilderService:
             "all_tags": sorted(list(all_tree_tags)),
             "tag_weights": tag_weights_map,
             "floating_tags": sorted(list(cluster_anchors)),
-            "hidden_tags": sorted(list(hidden_tags)),
+            "hidden_tags": sorted(list({t for t in all_tree_tags if t in raw_hidden or any(t.startswith(h + ":") for h in raw_hidden)} | raw_hidden)),
             "settings": settings,
+            "surf_layers": [{"id": k, "count": v, **surf_meta_map.get(k, {})} for k, v in sorted(surf_layer_counts.items())],
         }
 
     @classmethod
@@ -274,6 +287,15 @@ class GraphBuilderService:
             "stance_rationale": (rec or {}).get("stance_rationale", ""),
             "is_anchor_edge": False,
         }
+
+
+
+
+
+
+
+
+
 
 
 

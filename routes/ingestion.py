@@ -96,7 +96,7 @@ async def upload_and_digest_pdf(source_id: str = Form(""), file: UploadFile = Fi
     )
 
     DynamicOntologyService.rebuild_ontology(db, mode=settings.get("ontology_mode", "hybrid"))
-    return {"status": "digested", "source_id": target_id, "graph": GraphBuilderService.build_graph_payload(db)}
+    return {"status": "digested", "source_id": target_id, "graph": GraphBuilderService.build_graph_payload(db, include_surf_layers=set((db.get_setting("surf_layers_meta", {}) or {}).keys()) | ({lid} if lid else set()))}
 
 
 
@@ -232,7 +232,7 @@ def synthesize_single_source(req: SynthesizeSourceRequest):
         model_used=provider_name,
         quotes=digest.get("quotes") or s.get("quotes") or "",
     )
-    return {"status": "synthesized", "source_id": s["id"], "graph": GraphBuilderService.build_graph_payload(db)}
+    return {"status": "synthesized", "source_id": s["id"], "graph": GraphBuilderService.build_graph_payload(db, include_surf_layers=set((db.get_setting("surf_layers_meta", {}) or {}).keys()) | ({lid} if lid else set()))}
 
 
 
@@ -311,7 +311,7 @@ async def upload_source_attachment(source_id: str, file: UploadFile = File(...))
         db.upsert_source(rec)
         db.set_source_tag(source_id, "#Meta:Attachments", origin="imported", is_active=True)
 
-    return {"status": "attached", "attachments": atts, "graph": GraphBuilderService.build_graph_payload(db)}
+    return {"status": "attached", "attachments": atts, "graph": GraphBuilderService.build_graph_payload(db, include_surf_layers=set((db.get_setting("surf_layers_meta", {}) or {}).keys()) | ({lid} if lid else set()))}
 
 class RemoveAttachmentRequest(BaseModel):
     stored_name: str
@@ -339,7 +339,7 @@ def remove_source_attachment(source_id: str, req: RemoveAttachmentRequest):
             db.conn.execute("DELETE FROM source_tags WHERE source_id = ? AND tag = '#Meta:Attachments'", (source_id,))
             db.conn.commit()
 
-    return {"status": "removed", "attachments": atts, "graph": GraphBuilderService.build_graph_payload(db)}
+    return {"status": "removed", "attachments": atts, "graph": GraphBuilderService.build_graph_payload(db, include_surf_layers=set((db.get_setting("surf_layers_meta", {}) or {}).keys()) | ({lid} if lid else set()))}
 
 @router.get("/sources/attachment/{filename}/pages")
 def get_pdf_attachment_pages(filename: str):
@@ -406,3 +406,322 @@ def locate_pdf_quotes(filename: str, req: LocateQuotesRequest):
     doc.close()
     return {"filename": Path(filename).name, "matches": results}
 
+class SurfBibliographyRequest(BaseModel):
+    source_id: str
+    layer_id: str
+
+@router.post("/sources/surf-bibliography")
+def surf_source_bibliography(req: SurfBibliographyRequest):
+    import hashlib, re, urllib.parse
+    _, db = require_active_db()
+    sid = req.source_id.strip()
+    layer_tag = f"#Meta:SurfLayer:{req.layer_id.strip()}"
+    with db._lock:
+        row = db.conn.execute("SELECT * FROM sources WHERE id = ?", (sid,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Source not found")
+    src = dict(row)
+    client = ScholarlyAPIClients()
+
+    doi = (src.get("doi") or "").strip()
+    if not doi and src.get("title"):
+        found = client.find_best_doi_by_title_author(src["title"], src.get("authors") or "")
+        if found.get("best") and found["best"].get("doi"):
+            doi = found["best"]["doi"].strip()
+            with db._tx():
+                db.conn.execute("UPDATE sources SET doi = ? WHERE id = ?", (doi, sid))
+
+    refs = client.fetch_references_for_doi(doi) if doi else []
+
+    def _norm_t(t: str) -> str:
+        return re.sub(r"[^a-z0-9]", "", (t or "").lower())
+
+    with db._lock:
+        existing_rows = db.conn.execute("SELECT id, doi, title FROM sources").fetchall()
+    doi_to_id = {}
+    title_to_id = {}
+    for r in existing_rows:
+        if r["doi"]:
+            clean_d = re.sub(r"^https?://(dx\.)?doi\.org/", "", r["doi"].strip(), flags=re.I).lower()
+            doi_to_id[clean_d] = r["id"]
+        nt = _norm_t(r["title"] or "")
+        if len(nt) >= 10:
+            title_to_id[nt] = r["id"]
+
+    spawned_ids = []
+    for r in refs[:120]:
+        r_doi_low = re.sub(r"^https?://(dx\.)?doi\.org/", "", (r["doi"] or "").strip(), flags=re.I).lower()
+        r_title_norm = _norm_t(r["title"])
+        target_id = doi_to_id.get(r_doi_low) or (title_to_id.get(r_title_norm) if len(r_title_norm) >= 10 else None)
+        if not target_id:
+            seed = r_doi_low or r_title_norm
+            target_id = f"surf_{hashlib.sha1(seed.encode('utf-8')).hexdigest()[:12]}"
+            db.upsert_source({
+                "id": target_id,
+                "cite_key": target_id,
+                "title": r["title"],
+                "authors": r["authors"],
+                "year": r["year"],
+                "doi": r_doi_low,
+                "abstract": "",
+                "citation_count": r["citation_count"],
+            })
+            if r_doi_low:
+                doi_to_id[r_doi_low] = target_id
+            if len(r_title_norm) >= 10:
+                title_to_id[r_title_norm] = target_id
+        if target_id == sid:
+            continue
+        db.set_source_tag(target_id, layer_tag, origin="surf", is_active=True)
+        with db._tx():
+            db.conn.execute(
+                """
+                INSERT INTO edges (source_from, source_to, is_directed_citation, citation_stance, nlp_stance, manual_stance, stance_rationale)
+                VALUES (?, ?, 1, 'neutral', 'neutral', 'none', 'Surfed reference')
+                ON CONFLICT(source_from, source_to) DO UPDATE SET is_directed_citation = 1
+                """,
+                (sid, target_id),
+            )
+        spawned_ids.append(target_id)
+
+    # Cross-reference all existing library DOIs against newly surfed DOIs in one OpenAlex batch query
+    cross_edges = 0
+    library_dois = [d for d, src_id in doi_to_id.items() if src_id != sid and d]
+    if library_dois and spawned_ids:
+        oa_to_local = {}
+        for start in range(0, min(len(library_dois), 150), 50):
+            chunk = library_dois[start:start + 50]
+            filt = "|".join("https://doi." + "org/" + urllib.parse.quote(d, safe="/") for d in chunk)
+            res = client.request_json("https://api.openalex." + f"org/works?filter=doi:{filt}&per-page=50&select=id,doi,referenced_works")
+            for w in (res or {}).get("results") or []:
+                wd = re.sub(r"^https?://(dx\.)?doi\.org/", "", str(w.get("doi") or ""), flags=re.I).lower().strip()
+                local_id = doi_to_id.get(wd)
+                oa_short = str(w.get("id") or "").split("/")[-1]
+                if local_id and oa_short:
+                    oa_to_local[oa_short] = (local_id, [rw.split("/")[-1] for rw in (w.get("referenced_works") or []) if "/" in str(rw)])
+        local_to_oa = {loc_id: oa_id for oa_id, (loc_id, _) in oa_to_local.items()}
+        spawned_set = set(spawned_ids)
+        with db._tx():
+            for oa_id, (from_id, ref_oa_ids) in oa_to_local.items():
+                for ref_oa in ref_oa_ids:
+                    to_tuple = oa_to_local.get(ref_oa)
+                    if not to_tuple:
+                        continue
+                    to_id = to_tuple[0]
+                    if from_id == to_id or (from_id not in spawned_set and to_id not in spawned_set):
+                        continue
+                    db.conn.execute(
+                        """
+                        INSERT INTO edges (source_from, source_to, is_directed_citation, citation_stance, nlp_stance, manual_stance, stance_rationale)
+                        VALUES (?, ?, 1, 'neutral', 'neutral', 'none', 'Cross-referenced library citation')
+                        ON CONFLICT(source_from, source_to) DO UPDATE SET is_directed_citation = 1
+                        """,
+                        (from_id, to_id),
+                    )
+                    cross_edges += 1
+
+    return {
+        "status": "ok",
+        "source_id": sid,
+        "layer_id": req.layer_id.strip(),
+        "count": len(spawned_ids),
+        "cross_edges": cross_edges,
+        "node_ids": spawned_ids,
+        "graph": GraphBuilderService.build_graph_payload(db),
+    }
+@router.delete("/sources/surf-layer/{layer_id}")
+def delete_surf_layer(layer_id: str):
+    _, db = require_active_db()
+    lid = layer_id.strip()
+    layer_tag = f"#Meta:SurfLayer:{lid}"
+    deleted_stubs = 0
+    with db._tx():
+        tagged_sids = [r["source_id"] for r in db.conn.execute("SELECT DISTINCT source_id FROM source_tags WHERE tag = ?", (layer_tag,)).fetchall()]
+        db.conn.execute("DELETE FROM source_tags WHERE tag = ?", (layer_tag,))
+        db.conn.execute("DELETE FROM edges WHERE stance_rationale = ?", (f"SurfLayer:{lid}",))
+        for m_sid in tagged_sids:
+            rem_tags = [r["tag"] for r in db.conn.execute("SELECT tag FROM source_tags WHERE source_id = ? AND is_active = 1", (m_sid,)).fetchall()]
+            has_real_tags = any(not str(t).startswith("#Meta:") for t in rem_tags)
+            if not has_real_tags:
+                db.conn.execute("DELETE FROM edges WHERE source_from = ? OR source_to = ?", (m_sid, m_sid))
+                db.conn.execute("DELETE FROM source_tags WHERE source_id = ?", (m_sid,))
+                db.conn.execute("DELETE FROM sources WHERE id = ?", (m_sid,))
+                deleted_stubs += 1
+    meta_map = db.get_setting("surf_layers_meta", {}) or {}
+    if isinstance(meta_map, dict) and lid in meta_map:
+        meta_map.pop(lid, None)
+        db.set_setting("surf_layers_meta", meta_map)
+    return {"status": "ok", "layer_id": lid, "deleted_stubs": deleted_stubs, "graph": GraphBuilderService.build_graph_payload(db)}
+class SurfCandidatesRequest(BaseModel):
+    source_id: str
+
+class SurfCommitRequest(BaseModel):
+    source_id: str
+    mode: str = "new_layer"
+    layer_id: str = ""
+    parent_layer_id: str = "root"
+    papers: list[dict] = []
+
+@router.post("/sources/surf-candidates")
+def fetch_surf_candidates(req: SurfCandidatesRequest):
+    import re
+    _, db = require_active_db()
+    sid = req.source_id.strip()
+    with db._lock:
+        row = db.conn.execute("SELECT * FROM sources WHERE id = ?", (sid,)).fetchone()
+        existing_rows = db.conn.execute("SELECT id, doi, title FROM sources").fetchall()
+    if not row:
+        raise HTTPException(status_code=404, detail="Source not found")
+    src = dict(row)
+    client = ScholarlyAPIClients()
+
+    doi = (src.get("doi") or "").strip()
+    if not doi and src.get("title"):
+        found = client.find_best_doi_by_title_author(src["title"], src.get("authors") or "")
+        if found.get("best") and found["best"].get("doi"):
+            doi = found["best"]["doi"].strip()
+            with db._tx():
+                db.conn.execute("UPDATE sources SET doi = ? WHERE id = ?", (doi, sid))
+
+    refs = client.fetch_references_for_doi(doi) if doi else []
+    citing = client.fetch_citing_works_for_doi(doi, limit=80) if doi else []
+    _nt = lambda t: re.sub(r"[^a-z0-9]", "", (t or "").lower())
+    doi_to_id = {re.sub(r"^https?://(dx\.)?doi\.org/", "", r["doi"].strip(), flags=re.I).lower(): r["id"] for r in existing_rows if r["doi"]}
+    title_to_id = {_nt(r["title"]): r["id"] for r in existing_rows if len(_nt(r["title"])) >= 10}
+
+    candidates, seen = [], set()
+    for direction, pool in [("reference", refs), ("citing", citing)]:
+        for p in pool[:100]:
+            d_low = re.sub(r"^https?://(dx\.)?doi\.org/", "", (p.get("doi") or "").strip(), flags=re.I).lower()
+            t_norm = _nt(p.get("title") or "")
+            key = d_low or t_norm
+            if not key or key in seen:
+                continue
+            seen.add(key)
+            ex_id = doi_to_id.get(d_low) or (title_to_id.get(t_norm) if len(t_norm) >= 10 else None)
+            if ex_id == sid:
+                continue
+            ex_layers = []
+            if ex_id:
+                t_rows = db.conn.execute("SELECT tag FROM source_tags WHERE source_id = ? AND is_active = 1", (ex_id,)).fetchall()
+                t_list = [r["tag"] for r in t_rows]
+                if any(not str(t).startswith("#Meta:") for t in t_list):
+                    ex_layers.append("Base Layer")
+                meta_map = db.get_setting("surf_layers_meta", {}) or {}
+                for t in t_list:
+                    if str(t).startswith("#Meta:SurfLayer:"):
+                        l_key = str(t)[len("#Meta:SurfLayer:"):]
+                        lbl = (meta_map.get(l_key) or {}).get("label") or f"Layer {l_key}"
+                        if lbl not in ex_layers:
+                            ex_layers.append(lbl)
+            candidates.append({"doi": d_low, "title": p.get("title") or d_low, "authors": p.get("authors") or "", "year": str(p.get("year") or ""), "citation_count": int(p.get("citation_count") or 0), "direction": direction, "in_library_id": ex_id or "", "existing_layers": ex_layers})
+    return {"status": "ok", "source_id": sid, "candidates": candidates}
+
+@router.post("/sources/surf-commit")
+def commit_surf_candidates(req: SurfCommitRequest):
+    import hashlib, re, urllib.parse
+    _, db = require_active_db()
+    sid = req.source_id.strip()
+    is_new_layer = (req.mode == "new_layer")
+    lid = req.layer_id.strip()
+    layer_tag = f"#Meta:SurfLayer:{lid}" if lid else ""
+    _nt = lambda t: re.sub(r"[^a-z0-9]", "", (t or "").lower())
+
+    with db._lock:
+        existing_rows = db.conn.execute("SELECT id, doi, title FROM sources").fetchall()
+    doi_to_id = {re.sub(r"^https?://(dx\.)?doi\.org/", "", r["doi"].strip(), flags=re.I).lower(): r["id"] for r in existing_rows if r["doi"]}
+    title_to_id = {_nt(r["title"]): r["id"] for r in existing_rows if len(_nt(r["title"])) >= 10}
+
+    spawned_ids = []
+    for p in req.papers:
+        d_low = re.sub(r"^https?://(dx\.)?doi\.org/", "", (p.get("doi") or "").strip(), flags=re.I).lower()
+        t_norm = _nt(p.get("title") or "")
+        target_id = doi_to_id.get(d_low) or (title_to_id.get(t_norm) if len(t_norm) >= 10 else None)
+        if not target_id:
+            seed = d_low or t_norm or str(len(spawned_ids))
+            target_id = f"surf_{hashlib.sha1(seed.encode('utf-8')).hexdigest()[:12]}"
+            db.upsert_source({"id": target_id, "cite_key": target_id, "title": p.get("title") or d_low, "authors": p.get("authors") or "", "year": str(p.get("year") or ""), "doi": d_low, "abstract": "", "citation_count": int(p.get("citation_count") or 0)})
+            if d_low: doi_to_id[d_low] = target_id
+            if len(t_norm) >= 10: title_to_id[t_norm] = target_id
+        if target_id == sid:
+            continue
+        db.set_source_tag(target_id, layer_tag or "#Type:Surfed_Source", origin="surf", is_active=True)
+        src_from, src_to = (target_id, sid) if (p.get("direction") == "citing") else (sid, target_id)
+        rationale = f"SurfLayer:{lid}" if layer_tag else "Surfed citation"
+        with db._tx():
+            db.conn.execute("INSERT INTO edges (source_from, source_to, is_directed_citation, citation_stance, nlp_stance, manual_stance, stance_rationale) VALUES (?, ?, 1, 'neutral', 'neutral', 'none', ?) ON CONFLICT(source_from, source_to) DO NOTHING", (src_from, src_to, rationale))
+        spawned_ids.append(target_id)
+
+    if is_new_layer and lid and spawned_ids:
+        client = ScholarlyAPIClients()
+        lib_dois = [d for d, s_id in doi_to_id.items() if s_id != sid and d]
+        oa_to_local = {}
+        for start in range(0, min(len(lib_dois), 150), 50):
+            filt = "|".join("https://doi." + "org/" + urllib.parse.quote(d, safe="/") for d in lib_dois[start:start + 50])
+            res = client.request_json("https://api.openalex." + f"org/works?filter=doi:{filt}&per-page=50&select=id,doi,referenced_works")
+            for w in (res or {}).get("results") or []:
+                wd = re.sub(r"^https?://(dx\.)?doi\.org/", "", str(w.get("doi") or ""), flags=re.I).lower().strip()
+                if doi_to_id.get(wd) and w.get("id"):
+                    oa_to_local[str(w["id"]).split("/")[-1]] = (doi_to_id[wd], [rw.split("/")[-1] for rw in (w.get("referenced_works") or []) if "/" in str(rw)])
+        spawned_set = set(spawned_ids)
+        with db._tx():
+            for _, (from_id, ref_oas) in oa_to_local.items():
+                for roa in ref_oas:
+                    to_id = oa_to_local.get(roa, (None,))[0]
+                    if to_id and from_id != to_id and (from_id in spawned_set or to_id in spawned_set):
+                        db.conn.execute("INSERT INTO edges (source_from, source_to, is_directed_citation, citation_stance, nlp_stance, manual_stance, stance_rationale) VALUES (?, ?, 1, 'neutral', 'neutral', 'none', ?) ON CONFLICT(source_from, source_to) DO NOTHING", (from_id, to_id, f"SurfLayer:{lid}"))
+    if is_new_layer and lid:
+        meta_map = db.get_setting("surf_layers_meta", {}) or {}
+        if not isinstance(meta_map, dict):
+            meta_map = {}
+        used_nums = [int(v.get("layer_num", 0)) for v in meta_map.values() if isinstance(v, dict)]
+        next_num = max([0] + used_nums) + 1
+        parent_id = (req.parent_layer_id or "root").strip() or "root"
+        sibling_orders = [int(v.get("sort_order", 0)) for v in meta_map.values() if isinstance(v, dict) and (v.get("parent_layer_id") or "root") == parent_id]
+        next_order = max([-1] + sibling_orders) + 1
+        anchor_row = db.conn.execute("SELECT authors, year FROM sources WHERE id = ?", (sid,)).fetchone()
+        first_a = (anchor_row["authors"] or "Paper").split(";")[0].split(",")[0].strip() if anchor_row else "Paper"
+        yr_s = f" ({anchor_row['year']})" if (anchor_row and anchor_row["year"]) else ""
+        meta_map[lid] = {
+            "anchor_id": sid,
+            "parent_layer_id": parent_id,
+            "layer_num": next_num,
+            "sort_order": next_order,
+            "label": f"Layer {next_num}: {first_a}{yr_s}",
+        }
+        db.set_setting("surf_layers_meta", meta_map)
+    return {"status": "ok", "source_id": sid, "mode": req.mode, "layer_id": lid, "count": len(spawned_ids), "node_ids": spawned_ids, "graph": GraphBuilderService.build_graph_payload(db, include_surf_layers=set((db.get_setting("surf_layers_meta", {}) or {}).keys()) | ({lid} if lid else set()))}
+@router.get("/sources/surf-layer/{layer_id}")
+def get_surf_layer_graph(layer_id: str, stack: str = ""):
+    _, db = require_active_db()
+    wanted = {x.strip() for x in stack.split(",") if x.strip()}
+    if layer_id.strip():
+        wanted.add(layer_id.strip())
+    return {"status": "ok", "layer_id": layer_id, "graph": GraphBuilderService.build_graph_payload(db, include_surf_layers=wanted)}
+class SurfReorderRequest(BaseModel):
+    order_map: dict[str, int] = {}
+
+@router.post("/sources/surf-layers/reorder")
+def reorder_surf_layers(req: SurfReorderRequest):
+    _, db = require_active_db()
+    meta_map = db.get_setting("surf_layers_meta", {}) or {}
+    if isinstance(meta_map, dict):
+        for lid, ord_val in (req.order_map or {}).items():
+            if lid in meta_map and isinstance(meta_map[lid], dict):
+                meta_map[lid]["sort_order"] = int(ord_val)
+        db.set_setting("surf_layers_meta", meta_map)
+    return {"status": "ok"}
+class SurfLayerPhysicsRequest(BaseModel):
+    layer_id: str
+    physics: dict = {}
+
+@router.post("/sources/surf-layers/physics")
+def save_surf_layer_physics(req: SurfLayerPhysicsRequest):
+    _, db = require_active_db()
+    lid = (req.layer_id or "").strip()
+    if lid and lid != "root":
+        meta_map = db.get_setting("surf_layers_meta", {}) or {}
+        if isinstance(meta_map, dict) and lid in meta_map and isinstance(meta_map[lid], dict):
+            meta_map[lid]["physics"] = req.physics or {}
+            db.set_setting("surf_layers_meta", meta_map)
+    return {"status": "ok"}

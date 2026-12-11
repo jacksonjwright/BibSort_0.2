@@ -1,4 +1,25 @@
-window.DR_PALETTES = {
+﻿window.DR_PALETTES = {
+  "atlas-01": {
+    id: "atlas-01",
+    code: "AT 01",
+    name: "AT 01 // Map of arXiv (Atlas Dark)",
+    style: "clean",
+    isLight: false,
+    bgMain: "#131720",
+    bgPanel: "#181D28",
+    bgElevated: "#202736",
+    bgInput: "#0F131B",
+    textMain: "#E2E8F0",
+    textMuted: "#8B98B0",
+    textBright: "#F8FAFC",
+    accent: "#38BDF8",
+    accentContrast: "#090D16",
+    secondary: "#1E293B",
+    tertiary: "#94A3B8",
+    borderHard: "#334155",
+    borderDim: "#232B3B",
+    clusterColors: ["#C084FC", "#FACC15", "#2DD4BF", "#FB7185", "#38BDF8", "#FB923C", "#818CF8", "#34D399"],
+  },
   "hm-10": {
     id: "hm-10",
     code: "HM 10",
@@ -357,3 +378,4 @@ window.applyThemeOntologyColors = function (themeId) {
     m.primary_color = newPalette[tags[0]] || pool[0];
   });
 };
+

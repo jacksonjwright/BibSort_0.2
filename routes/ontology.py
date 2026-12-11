@@ -190,7 +190,7 @@ def execute_unified_ontology_pipeline(req: UnifiedPipelineRequest):
 
     if req.llm_audit:
         from services.nlp.taxonomy.llm_auditor import LLMOntologyAuditor
-        LLMOntologyAuditor.audit_corpus(db)
+        db.set_setting("llm_ontology_audit", True); LLMOntologyAuditor.audit_tags(db)
         steps_log.append("LLM Ontology Consistency Audit")
 
     if req.claim_prov:
@@ -259,6 +259,7 @@ def purge_pipeline_layer(req: PurgePipelineRequest):
 
     msg = f"Purged: {', '.join(cleared)} (all unchecked layers preserved)." if cleared else "No layers selected to purge."
     return {"status": "purged", "receipt": msg, "graph": GraphBuilderService.build_graph_payload(db)}
+
 
 
 

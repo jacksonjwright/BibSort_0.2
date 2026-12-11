@@ -1,111 +1,269 @@
 ﻿(function () {
   const DEFS = [
-    { id: "pipeline", home: "left", backdropId: "ontology-modal", bodySel: ".modal-body", headerSel: ".modal-header" },
-    { id: "preferences", home: "left", backdropId: "settings-modal", bodySel: ".modal-body", headerSel: ".modal-header" },
-    { id: "tree", home: "right", panelId: "sidebar-tree-dock", bodySel: "#ontology-tree-body", headerSel: "#sidebar-tree-header" },
-    { id: "inspector", home: "right", panelId: "sidebar-inspector-dock", bodySel: "#sidebar-content", headerSel: "#sidebar-inspector-header" },
-    { id: "pdf_reader", home: "left", panelId: "pdf-reader-dock", bodySel: "#pdf-reader-body", headerSel: "#pdf-reader-header" },
+    { id: "tree", icon: "⑂", title: "Ontology Tree", panelId: "sidebar-tree-dock", bodySel: "#ontology-tree-body", headerSel: "#sidebar-tree-header", defaultDocked: true },
+    { id: "inspector", icon: "▤", title: "Inspector", panelId: "sidebar-inspector-dock", bodySel: "#sidebar-content", headerSel: "#sidebar-inspector-header", defaultDocked: true },
+    { id: "preferences", icon: "◐", title: "Preferences & Themes", backdropId: "settings-modal", bodySel: ".modal-body", headerSel: ".modal-header", defaultDocked: false },
+    { id: "pipeline", icon: "⚙", title: "4-Axis Pipeline", backdropId: "ontology-modal", bodySel: ".modal-body", headerSel: ".modal-header", defaultDocked: false },
+    { id: "pdf_reader", icon: "❐", title: "PDF Reader", panelId: "pdf-reader-dock", bodySel: "#pdf-reader-body", headerSel: "#pdf-reader-header", defaultDocked: false },
   ];
   const BY_ID = Object.fromEntries(DEFS.map((d) => [d.id, d]));
-  let leftW = 350, leftCollapsed = false, topZ = 1240;
-  const getDz = (s) => document.getElementById(`${s}-snap-dropzone`) || Object.assign(document.body.appendChild(document.createElement("div")), { id: `${s}-snap-dropzone` });
+  let topZ = 1240;
 
   function redrawKeepCamera() {
     if (!window.network) return;
     const vp = window.network.getViewPosition(), sc = window.network.getScale();
-    requestAnimationFrame(() => { window.network.setSize("100%", "100%"); window.network.moveTo({ position: vp, scale: sc, animation: false }); window.network.redraw(); if (typeof slideFloatingOverlayLabels === "function") slideFloatingOverlayLabels(); });
-  }
-
-  function ensureLeftDock() {
-    const wrap = document.getElementById("dashboard-wrapper"), leftPane = document.getElementById("left-pane");
-    if (!wrap || !leftPane) return null;
-    let dock = document.getElementById("left-dock-sidebar");
-    if (!dock) {
-      dock = Object.assign(document.createElement("aside"), { id: "left-dock-sidebar", innerHTML: `<div id="left-dock-content"></div>` });
-      wrap.insertBefore(dock, leftPane);
-      const res = Object.assign(document.createElement("div"), { id: "left-dock-resizer" });
-      res.style.cssText = "position:absolute;right:-4px;top:0;bottom:0;width:8px;cursor:ew-resize;z-index:45;";
-      const tab = Object.assign(document.createElement("button"), { id: "left-dock-toggle-tab", type: "button", textContent: "◀" });
-      tab.style.cssText = "position:absolute;right:-18px;top:50%;transform:translateY(-50%);width:18px;height:44px;padding:0;display:flex;align-items:center;justify-content:center;background:var(--bg-panel);border:1px solid var(--paper-hairline, var(--border-hard));border-left:none;border-radius:0 4px 4px 0;color:var(--text-muted);font-size:10px;cursor:pointer;z-index:46;";
-      dock.append(res, tab);
-      tab.onclick = (e) => { e.stopPropagation(); setLeftCollapsed(!leftCollapsed); };
-      let dw = false;
-      res.onmousedown = (e) => { if (!leftCollapsed) { e.preventDefault(); dw = true; } };
-      window.addEventListener("mousemove", (e) => { if (dw) { leftW = Math.min(640, Math.max(260, e.clientX)); setLeftCollapsed(false); } });
-      window.addEventListener("mouseup", () => { dw = false; });
-    }
-    return dock;
-  }
-
-  function setLeftCollapsed(want) {
-    const dock = ensureLeftDock(); if (!dock) return;
-    leftCollapsed = Boolean(want);
-    const c = document.getElementById("left-dock-content"), r = document.getElementById("left-dock-resizer"), t = document.getElementById("left-dock-toggle-tab");
-    if (c) c.style.display = leftCollapsed ? "none" : "flex";
-    if (r) r.style.display = leftCollapsed ? "none" : "";
-    if (t) t.textContent = leftCollapsed ? "▶" : "◀";
-    const px = leftCollapsed ? 0 : leftW;
-    dock.style.setProperty("flex", `0 0 ${px}px`, "important"); dock.style.setProperty("width", `${px}px`, "important");
-    const fbH = document.getElementById("filter-bar")?.offsetHeight || 36;
-    ["left-dock-content", "right-sidebar"].forEach((cid) => {
-      const c = document.getElementById(cid);
-      const panels = c ? [...c.querySelectorAll(":scope > .dockable-panel")] : [];
-      panels.forEach((p, idx) => {
-        const hdr = p.querySelector(".modal-header, #sidebar-tree-header, #sidebar-inspector-header");
-        if (!hdr) return;
-        const h = idx === 0 ? 43 : 36;
-        hdr.style.height = `${h}px`;
-        hdr.style.minHeight = `${h}px`;
-      });
+    requestAnimationFrame(() => {
+      window.network.setSize("100%", "100%");
+      window.network.moveTo({ position: vp, scale: sc, animation: false });
+      window.network.redraw();
+      if (typeof slideFloatingOverlayLabels === "function") slideFloatingOverlayLabels();
     });
-    redrawKeepCamera();
   }
 
-  function rebuildSplitters(container) {
-    if (!container) return;
-    container.querySelectorAll(".dock-dynamic-splitter").forEach((s) => s.remove());
-    if (container.id === "right-sidebar") document.getElementById("sidebar-split-handle")?.remove();
-    const panels = [...container.querySelectorAll(":scope > .dockable-panel")];
+  function buildControlsPanel() {
+    if (document.getElementById("floating-controls-panel")) return;
+    const panel = document.createElement("div");
+    panel.id = "floating-controls-panel";
+    panel.style.cssText = "display:none;flex-direction:column;background:var(--bg-panel);border:1px solid var(--border-hard);";
+    panel.innerHTML = `<div class="floating-controls-header tree-popover-header" style="flex:0 0 36px;height:36px;display:flex;justify-content:space-between;align-items:center;padding:0 10px;box-sizing:border-box;"><span style="font-weight:700;">Library Search</span></div><div class="panel-scroll-body" style="padding:12px;overflow-y:auto;display:flex;flex-direction:column;gap:12px;"></div>`;
+    document.body.appendChild(panel);
+    const body = panel.querySelector(".panel-scroll-body");
+
+    const sf = document.getElementById("search-field"), si = document.getElementById("search-input");
+    if (sf && si) {
+      sf.style.cssText = "width:100%;max-width:none;margin-bottom:6px;";
+      si.style.cssText = "width:100%;box-sizing:border-box;";
+      const g = document.createElement("div");
+      g.innerHTML = `<div style="font-size:10px;font-weight:700;color:var(--text-muted);text-transform:uppercase;margin-bottom:6px;">Filter Nodes</div>`;
+      g.append(sf, si);
+      body.appendChild(g);
+    }
+
+    const fb = document.getElementById("filter-bar");
+    if (fb) {
+      fb.style.setProperty("justify-content", "flex-start", "important");
+      fb.style.setProperty("gap", "14px", "important");
+      fb.style.setProperty("padding", "0 14px 0 0", "important"); fb.style.setProperty("height", "40px", "important");
+      fb.querySelectorAll(".bar-divider").forEach((el) => {
+        if (!el.querySelector("input, select, button")) el.style.display = "none";
+      });
+    }
+    const phg = document.getElementById("physics-and-history-group");
+    if (phg) phg.style.setProperty("gap", "18px", "important");
+    const sc = document.getElementById("sidebar-content"); if (sc && typeof renderAllCitationsDirectory === "function") renderAllCitationsDirectory(sc);
+  }
+
+  function ensureLeftIconRail() {
+    const row = document.getElementById("left-workspace-row") || document.getElementById("dashboard-wrapper");
+    const stage = document.getElementById("canvas-stage");
+    if (!row) return null;
+    let rail = document.getElementById("left-icon-rail");
+    if (!rail) {
+      rail = document.createElement("div");
+      rail.id = "left-icon-rail";
+      rail.style.cssText = "flex:0 0 40px;width:40px;background:var(--bg-panel);border-right:1px solid var(--border-hard);border-top-right-radius:0;margin-top:-1px;display:flex;flex-direction:column;align-items:center;padding:8px 0;gap:6px;z-index:55;user-select:none;";
+const fileActions = [
+        {
+          id: "rail-action-load",
+          title: "Load / Switch Project",
+          svg: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 4.5a1 1 0 0 1 1-1h3.6l1.4 1.5h6a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1V4.5z"/></svg>',
+          onClick: () => { if (typeof openProjectModal === "function") openProjectModal(); },
+        },
+        {
+          id: "rail-action-import",
+          title: "Import Sources (.ris, .bib, .csv, .json, .pdf)",
+          svg: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8"/><polyline points="5 7.5 8 10.5 11 7.5"/><path d="M2.5 11.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2"/></svg>',
+          onClick: () => { if (typeof triggerBatchPdfPicker === "function") triggerBatchPdfPicker(); },
+        },
+        {
+          id: "rail-action-export",
+          title: "Export / Save Project",
+          svg: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10V2"/><polyline points="5 4.5 8 1.5 11 4.5"/><path d="M2.5 11.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2"/></svg>',
+          onClick: () => { if (typeof openExportModal === "function") openExportModal(); },
+        },
+      ];
+      fileActions.forEach((fa) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.id = fa.id;
+        b.title = fa.title;
+        b.innerHTML = fa.svg;
+        b.style.cssText = "width:28px;height:28px;border-radius:5px;border:1px solid transparent;background:transparent;color:var(--text-muted);cursor:pointer;display:flex;align-items:center;justify-content:center;";
+        b.onmouseenter = () => { b.style.color = "var(--accent)"; b.style.background = "var(--bg-elevated)"; };
+        b.onmouseleave = () => { b.style.color = "var(--text-muted)"; b.style.background = "transparent"; };
+        b.onclick = fa.onClick;
+        rail.appendChild(b);
+      });
+      const sep = document.createElement("div");
+      sep.style.cssText = "width:20px;height:1px;background:var(--border-hard);margin:2px 0;flex-shrink:0;";
+      rail.appendChild(sep);
+
+      DEFS.forEach((d) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.id = `left-rail-btn-${d.id}`;
+        btn.title = d.title;
+        btn.textContent = d.icon;
+        btn.style.cssText = "width:28px;height:28px;border-radius:5px;border:1px solid transparent;background:transparent;color:var(--text-muted);font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;";
+        btn.onclick = () => window.toggleRailPanel(d.id);
+        rail.appendChild(btn);
+      });
+      const ghLink = document.createElement("a");
+      ghLink.id = "left-rail-github-link";
+      ghLink.href = "https://github.com/jacksonjwright/BibSort_0.2";
+      ghLink.target = "_blank";
+      ghLink.rel = "noopener noreferrer";
+      ghLink.title = "View GitHub Repository";
+      ghLink.innerHTML = '<svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>';
+      ghLink.style.cssText = "margin-top:auto;width:28px;height:28px;border-radius:5px;color:var(--text-muted);display:flex;align-items:center;justify-content:center;text-decoration:none;";
+      ghLink.onmouseenter = () => { ghLink.style.color = "var(--accent)"; ghLink.style.background = "var(--bg-elevated)"; };
+      ghLink.onmouseleave = () => { ghLink.style.color = "var(--text-muted)"; ghLink.style.background = "transparent"; };
+      rail.appendChild(ghLink);
+
+      if (stage && stage.parentElement === row) row.insertBefore(rail, stage);
+      else row.prepend(rail);
+    }
+    return rail;
+  }
+  function rebuildRightSplitters() {
+    const rsb = document.getElementById("right-sidebar");
+    if (!rsb) return;
+    rsb.querySelectorAll(".dock-dynamic-splitter").forEach((s) => s.remove());
+    document.getElementById("sidebar-split-handle")?.remove();
+    const panels = [...rsb.querySelectorAll(":scope > .dockable-panel")].filter((p) => p.style.display !== "none");
     if (!panels.length) return;
     const pct = Math.floor(100 / panels.length);
     panels.forEach((p, i) => { p.style.maxHeight = "none"; p.style.flex = i === panels.length - 1 ? "1 1 auto" : `0 0 ${pct}%`; });
     for (let i = 0; i < panels.length - 1; i++) {
       const u = panels[i], l = panels[i + 1];
       const sp = Object.assign(document.createElement("div"), { className: "dock-dynamic-splitter", innerHTML: `<span style="width:28px;height:2px;background:var(--border-hard);display:block;opacity:0.75;"></span>` });
-      sp.style.cssText = "flex:0 0 6px;cursor:row-resize;background:var(--bg-elevated);border-top:1px solid var(--paper-hairline, var(--border-hard));border-bottom:1px solid var(--paper-hairline, var(--border-hard));display:flex;align-items:center;justify-content:center;user-select:none;";
+      sp.style.cssText = "flex:0 0 6px;cursor:row-resize;background:var(--bg-elevated);border-top:1px solid var(--border-hard);border-bottom:1px solid var(--border-hard);display:flex;align-items:center;justify-content:center;user-select:none;";
       let drag = false;
       sp.onmousedown = (e) => { e.preventDefault(); drag = true; document.body.style.cursor = "row-resize"; };
       window.addEventListener("mousemove", (e) => { if (!drag) return; const rU = u.getBoundingClientRect(), tot = rU.height + l.getBoundingClientRect().height; u.style.flex = `0 0 ${Math.max(80, Math.min(tot - 80, e.clientY - rU.top))}px`; l.style.flex = "1 1 auto"; });
       window.addEventListener("mouseup", () => { if (drag) { drag = false; document.body.style.cursor = ""; } });
-      container.insertBefore(sp, l);
+      rsb.insertBefore(sp, l);
     }
   }
 
-  function syncSidebars() {
-    const ld = ensureLeftDock(), lc = document.getElementById("left-dock-content"), rsb = document.getElementById("right-sidebar");
-    if (ld && lc) {
-      if (!lc.querySelector(":scope > .dockable-panel")) ld.classList.add("hidden");
-      else { ld.classList.remove("hidden"); setLeftCollapsed(leftCollapsed); rebuildSplitters(lc); }
-    }
-    if (rsb) {
-      if (!rsb.querySelector(":scope > .dockable-panel")) rsb.style.setProperty("display", "none", "important");
-      else { rsb.style.setProperty("display", "flex", "important"); rebuildSplitters(rsb); }
-    }
-    const fbH = document.getElementById("filter-bar")?.offsetHeight || 36;
-    ["left-dock-content", "right-sidebar"].forEach((cid) => {
-      const c = document.getElementById(cid);
-      const panels = c ? [...c.querySelectorAll(":scope > .dockable-panel")] : [];
-      panels.forEach((p, idx) => {
-        const hdr = p.querySelector(".modal-header, #sidebar-tree-header, #sidebar-inspector-header");
-        if (!hdr) return;
-        const h = idx === 0 ? 43 : 36;
-        hdr.style.height = `${h}px`;
-        hdr.style.minHeight = `${h}px`;
+  let rightW = 360;
+
+  function ensureRightResizer() {
+    const rsb = document.getElementById("right-sidebar");
+    if (!rsb) return;
+    rsb.style.position = "relative";
+    let res = document.getElementById("right-sidebar-resizer");
+    if (!res) {
+      res = document.createElement("div");
+      res.id = "right-sidebar-resizer";
+      res.title = "Drag to resize sidebar width";
+      rsb.appendChild(res);
+      let draggingW = false;
+      res.onmousedown = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        draggingW = true;
+        document.body.style.cursor = "ew-resize";
+        document.body.style.userSelect = "none";
+      };
+      window.addEventListener("mousemove", (e) => {
+        if (!draggingW) return;
+        e.preventDefault();
+        rightW = Math.min(Math.round(window.innerWidth * 0.50), Math.max(260, window.innerWidth - e.clientX));
+        rsb.style.setProperty("flex", `0 0 ${rightW}px`, "important");
+        rsb.style.setProperty("width", `${rightW}px`, "important");
+        redrawKeepCamera();
       });
+      window.addEventListener("mouseup", () => {
+        if (draggingW) {
+          draggingW = false;
+          document.body.style.cursor = "";
+          document.body.style.userSelect = "";
+        }
+      });
+    }
+    res.style.cssText = "position:absolute;left:0;top:0;bottom:0;width:6px;cursor:ew-resize;z-index:999;touch-action:none;";
+    rsb.appendChild(res);
+  }
+
+  function syncRightSidebar() {
+    document.getElementById("left-dock-sidebar")?.remove();
+    ensureLeftIconRail();
+    ensureRightResizer();
+    const rsb = document.getElementById("right-sidebar");
+    const fbH = document.getElementById("filter-bar")?.offsetHeight || 43;
+    if (rsb) {
+      const visibleDocked = [...rsb.querySelectorAll(":scope > .dockable-panel")].filter((p) => p.style.display !== "none");
+      rsb.style.setProperty("display", visibleDocked.length ? "flex" : "none", "important");
+      if (visibleDocked.length) {
+        rsb.style.setProperty("flex", `0 0 ${rightW}px`, "important");
+        rsb.style.setProperty("width", `${rightW}px`, "important");
+        rebuildRightSplitters();
+        visibleDocked.forEach((p, idx) => {
+          const hdr = p.querySelector(".modal-header, #sidebar-tree-header, #sidebar-inspector-header, #pdf-reader-header, .floating-controls-header");
+          if (!hdr) return;
+          const h = idx === 0 ? fbH : 36;
+          hdr.style.setProperty("height", `${h}px`, "important");
+          hdr.style.setProperty("min-height", `${h}px`, "important");
+          hdr.style.setProperty("box-sizing", "border-box", "important");
+        });
+      }
+    }
+    DEFS.forEach((d) => {
+      const el = document.querySelector(`.dockable-panel[data-panel-key="${d.id}"]`);
+      const btn = document.getElementById(`left-rail-btn-${d.id}`);
+      if (!btn) return;
+      const isVisible = el && el.style.display !== "none" && (el.classList.contains("panel-floating") || el.parentElement?.id === "right-sidebar");
+      btn.style.background = isVisible ? "var(--bg-elevated)" : "transparent";
+      btn.style.color = isVisible ? "var(--accent)" : "var(--text-muted)";
+      btn.style.borderColor = isVisible ? "var(--border-hard)" : "transparent";
     });
     redrawKeepCamera();
   }
 
+  window.dockPanelToRight = function (key) {
+    const def = BY_ID[key], el = document.querySelector(`.dockable-panel[data-panel-key="${key}"]`);
+    if (!def || !el) return;
+    if (def.backdropId) document.getElementById(def.backdropId)?.classList.add("hidden");
+    el.classList.remove("panel-floating");
+    el.style.cssText = "display:flex;";
+    document.getElementById("right-sidebar")?.appendChild(el);
+    const btn = el.querySelector(".panel-dock-btn");
+    if (btn) { btn.textContent = "↖"; btn.title = "Pop out as floating window"; } const hdr = el.querySelector(def.headerSel); if (hdr) hdr.style.cursor = "default";
+    syncRightSidebar();
+  };
+  window.dockPanelToSide = (key) => window.dockPanelToRight(key);
+
+  window.floatPanelWindow = function (key, x = null, y = null) {
+    const def = BY_ID[key], el = document.querySelector(`.dockable-panel[data-panel-key="${key}"]`);
+    if (!def || !el) return;
+    if (def.backdropId) document.getElementById(def.backdropId)?.classList.add("hidden");
+    const count = document.querySelectorAll(".dockable-panel.panel-floating").length;
+    el.classList.add("panel-floating");
+    document.body.appendChild(el);
+    el.style.cssText = `display:flex !important;z-index:${++topZ};left:${x !== null ? x : Math.min(window.innerWidth - 380, 48 + count * 26)}px !important;top:${y !== null ? y : Math.min(window.innerHeight - 320, 48 + count * 26)}px !important;width:360px !important;height:440px !important;`;
+    const btn = el.querySelector(".panel-dock-btn");
+    if (btn) { btn.textContent = "⇥"; btn.title = "Dock to right sidebar"; } const hdr = el.querySelector(def.headerSel); if (hdr) hdr.style.cursor = "move";
+    syncRightSidebar();
+  };
+
+  window.hidePanelToRail = function (key) {
+    const def = BY_ID[key], el = document.querySelector(`.dockable-panel[data-panel-key="${key}"]`);
+    if (!def || !el) return;
+    if (def.backdropId) document.getElementById(def.backdropId)?.classList.add("hidden");
+    el.classList.remove("panel-floating");
+    el.style.cssText = "display:none !important;";
+    document.body.appendChild(el);
+    syncRightSidebar();
+  };
+
+  window.toggleRailPanel = function (key) {
+    const el = document.querySelector(`.dockable-panel[data-panel-key="${key}"]`);
+    if (!el) return;
+    const isVisible = el.style.display !== "none" && (el.classList.contains("panel-floating") || el.parentElement?.id === "right-sidebar");
+    if (isVisible) window.hidePanelToRail(key);
+    else { window.floatPanelWindow(key); if (key === "pdf_reader" && !window._activePdfViewerState?.filename && typeof window.renderProjectPdfDirectory === "function") window.renderProjectPdfDirectory(); }
+  };
   function addEdgeResizers(el) {
     if (el.dataset.edgeResized) return;
     el.dataset.edgeResized = "1";
@@ -132,85 +290,75 @@
     });
   }
 
-  window.dockPanelToSide = function (key, side) {
-    const def = BY_ID[key], el = document.querySelector(`.dockable-panel[data-panel-key="${key}"]`);
-    if (!def || !el) return;
-    if (def.backdropId) document.getElementById(def.backdropId)?.classList.add("hidden");
-    el.classList.remove("panel-floating"); el.style.cssText = "";
-    const target = side === "left" ? document.getElementById("left-dock-content") : document.getElementById("right-sidebar");
-    if (target) target.appendChild(el);
-    if (side === "left") leftCollapsed = false;
-    const btn = el.querySelector(".panel-dock-btn"); if (btn) { btn.textContent = "↗"; btn.title = "Pop out as resizable floating window"; }
-    syncSidebars();
-  };
-
-window.floatPanelWindow = function (key, x = null, y = null) {
-    const el = document.querySelector(`.dockable-panel[data-panel-key="${key}"]`); if (!el) return;
-    const prevRect = el.getBoundingClientRect();
-    const wasOnLeft = prevRect.left < window.innerWidth * 0.5;
-    const defaultX = wasOnLeft
-      ? Math.min(window.innerWidth - 400, Math.max(24, Math.round(prevRect.left + 38)))
-      : Math.max(24, Math.round(prevRect.left - 38));
-    const defaultY = Math.max(48, Math.min(window.innerHeight - 260, Math.round(prevRect.top + 20)));
-
-    el.classList.add("panel-floating"); document.body.appendChild(el);
-    el.style.zIndex = String(++topZ);
-    el.style.setProperty("left", `${x !== null ? x : defaultX}px`, "important");
-    el.style.setProperty("top", `${y !== null ? y : defaultY}px`, "important");
-    el.style.setProperty("width", `${Math.max(320, Math.min(460, Math.round(prevRect.width || 360)))}px`, "important");
-    el.style.setProperty("height", `${Math.max(260, Math.min(540, Math.round(prevRect.height || 420)))}px`, "important");
-    const btn = el.querySelector(".panel-dock-btn"); if (btn) { btn.textContent = "↙"; btn.title = "Dock back into sidebar"; }
-    syncSidebars();
-  };
-
   window.addEventListener("DOMContentLoaded", () => {
-    ensureLeftDock();
+    buildControlsPanel(); if (typeof window.ensurePdfReaderPanel === "function") window.ensurePdfReaderPanel();
+    ensureLeftIconRail();
+    const rDz = document.getElementById("right-snap-dropzone") || Object.assign(document.body.appendChild(document.createElement("div")), { id: "right-snap-dropzone" });
+
     DEFS.forEach((def) => {
       const el = def.backdropId ? document.querySelector(`#${def.backdropId} .modal-card`) : document.getElementById(def.panelId);
       if (!el) return;
       el.classList.add("dockable-panel"); el.dataset.panelKey = def.id;
       el.querySelector(def.bodySel)?.classList.add("panel-scroll-body");
       const h = el.querySelector(def.headerSel);
-      if (h && !h.querySelector(".panel-dock-btn")) {
-        h.style.cursor = "move";
-        const b = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-sm btn-outline panel-dock-btn", textContent: "↗" });
-        b.style.cssText = "padding:1px 6px;font-size:11px;line-height:1.1;margin-left:6px;flex-shrink:0;";
-        b.onclick = (e) => { e.stopPropagation(); el.classList.contains("panel-floating") ? window.dockPanelToSide(def.id, def.home) : window.floatPanelWindow(def.id); };
-        (h.children.length > 1 && h.lastElementChild.tagName === "DIV" ? h.lastElementChild : h).appendChild(b);
+      if (h) {
+        h.style.cursor = "default";
+        h.querySelectorAll(".panel-dock-btn, .panel-close-rail-btn, button[onclick*='closeModal']").forEach((oldB) => oldB.remove());
+        const btnCluster = document.createElement("div");
+        btnCluster.className = "panel-header-actions";
+        btnCluster.style.cssText = "display:inline-flex;align-items:center;gap:4px;margin-left:auto;flex-shrink:0;";
+        const dockBtn = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-sm btn-outline panel-dock-btn", textContent: "↖", title: "Pop out as floating window" });
+        dockBtn.style.cssText = "padding:1px 6px;font-size:11px;line-height:1.1;";
+        dockBtn.onclick = (e) => { e.stopPropagation(); el.classList.contains("panel-floating") ? window.dockPanelToRight(def.id) : window.floatPanelWindow(def.id); };
+        const closeBtn = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-sm btn-outline panel-close-rail-btn", textContent: "×", title: "Minimize to left bar" });
+        closeBtn.style.cssText = "padding:1px 6px;font-size:12px;line-height:1.1;";
+        closeBtn.onclick = (e) => { e.stopPropagation(); window.hidePanelToRail(def.id); };
+        btnCluster.append(dockBtn, closeBtn);
+        h.appendChild(btnCluster);
       }
-      addEdgeResizers(el); if (def.id !== "pdf_reader") window.dockPanelToSide(def.id, def.home);
+      addEdgeResizers(el);
+      if (def.defaultDocked) window.dockPanelToRight(def.id);
+      else window.hidePanelToRail(def.id);
     });
-    if (typeof renderPipelineCircuit === "function") renderPipelineCircuit();
-    const fbEl = document.getElementById("filter-bar"); if (fbEl && typeof ResizeObserver !== "undefined") new ResizeObserver(syncSidebars).observe(fbEl);
-    if (typeof openProjectModal === "function") setTimeout(() => openProjectModal(), 40);
 
-    let dragEl = null, dragKey = "", sx = 0, sy = 0, sl = 0, st = 0, snapSide = "";
+    if (typeof renderPipelineCircuit === "function") renderPipelineCircuit(); document.documentElement.classList.remove("ui-booting");
+
+    let dragEl = null, dragKey = "", sx = 0, sy = 0, sl = 0, st = 0, snapRight = false;
     document.addEventListener("mousedown", (e) => {
       const el = e.target?.closest?.(".dockable-panel");
       if (el?.classList.contains("panel-floating")) el.style.zIndex = String(++topZ);
-      const header = e.target?.closest?.(".modal-header, #sidebar-tree-header, #sidebar-inspector-header, #pdf-reader-header");
+      const header = e.target?.closest?.(".modal-header, #sidebar-tree-header, #sidebar-inspector-header, #pdf-reader-header, .floating-controls-header");
       if (!header || !el || e.target?.closest?.("button, input, select")) return;
       const key = el.dataset.panelKey; if (!key) return;
-      if (!el.classList.contains("panel-floating")) window.floatPanelWindow(key, Math.max(16, e.clientX - 160), Math.max(48, e.clientY - 14));
-      const r = el.getBoundingClientRect(); dragEl = el; dragKey = key; sx = e.clientX; sy = e.clientY; sl = r.left; st = r.top; snapSide = "";
+      if (!el.classList.contains("panel-floating")) return;
+      const r = el.getBoundingClientRect(); dragEl = el; dragKey = key; sx = e.clientX; sy = e.clientY; sl = r.left; st = r.top; snapRight = false;
       e.preventDefault();
     }, true);
+
     window.addEventListener("mousemove", (e) => {
       if (!dragEl) return;
       const nl = Math.max(0, Math.min(window.innerWidth - 160, sl + (e.clientX - sx))), nt = Math.max(44, Math.min(window.innerHeight - 48, st + (e.clientY - sy)));
       dragEl.style.setProperty("left", `${Math.round(nl)}px`, "important"); dragEl.style.setProperty("top", `${Math.round(nt)}px`, "important");
-      const lDz = getDz("left"), rDz = getDz("right");
-      if (e.clientX <= 65 || nl <= 20) { lDz.style.display = "block"; rDz.style.display = "none"; snapSide = "left"; }
-      else if (e.clientX >= window.innerWidth - 65 || nl + dragEl.offsetWidth >= window.innerWidth - 20) { rDz.style.display = "block"; lDz.style.display = "none"; snapSide = "right"; }
-      else { lDz.style.display = "none"; rDz.style.display = "none"; snapSide = ""; }
+      if (e.clientX >= window.innerWidth - 85 || nl + dragEl.offsetWidth >= window.innerWidth - 45) { rDz.style.display = "block"; snapRight = true; }
+      else { rDz.style.display = "none"; snapRight = false; }
     });
+
     window.addEventListener("mouseup", () => {
-      getDz("left").style.display = "none"; getDz("right").style.display = "none";
-      if (dragEl && snapSide) window.dockPanelToSide(dragKey, snapSide);
-      dragEl = null; dragKey = ""; snapSide = "";
+      rDz.style.display = "none";
+      if (dragEl && snapRight) window.dockPanelToRight(dragKey);
+      dragEl = null; dragKey = ""; snapRight = false;
     });
+
+    if (typeof openProjectModal === "function") setTimeout(() => openProjectModal(), 40);
   });
 })();
+
+
+
+
+
+
+
 
 
 

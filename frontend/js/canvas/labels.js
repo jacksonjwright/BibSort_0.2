@@ -82,8 +82,13 @@ function buildFloatingLabels() {
     const div = document.createElement("div");
     div.className = "floating-cluster-label";
     div.style.color = baseColor;
-    div.style.background = "transparent";
-    div.style.border = "none";
+    const isLight = window.isCanvasLightTheme();
+    div.style.background = isLight ? "rgba(250, 248, 249, 0.84)" : "rgba(15, 19, 28, 0.78)";
+    div.style.border = isLight ? "1px solid rgba(15, 23, 42, 0.14)" : "1px solid rgba(148, 163, 184, 0.20)";
+    div.style.padding = "2px 8px";
+    div.style.borderRadius = "4px";
+    div.style.backdropFilter = "blur(4px)";
+    div.style.transform = "translate(-50%, -50%)";
     div.innerText = cleanText;
     div.setAttribute("data-clean-text", cleanText);
     div.setAttribute("data-tag-target", rawTag);
@@ -273,9 +278,23 @@ function slideFloatingOverlayLabels() {
     labelDiv.style.left = "-9999px";
   }
 
+  overlay.style.top = "0px";
+  overlay.style.left = "0px";
+  const canvasEl = window.network?.canvas?.frame?.canvas || document.querySelector("canvas");
+  const overlayRect = overlay.getBoundingClientRect();
+  let offX = 0, offY = 0;
+  if (canvasEl && overlayRect.width > 0) {
+    const cRect = canvasEl.getBoundingClientRect();
+    offX = cRect.left - overlayRect.left;
+    offY = cRect.top - overlayRect.top;
+  }
+
+  const mergeDist = curScale < 0.65 ? 48 : 26;
   const buckets = [];
   for (const item of placedLabels) {
-    let bucket = buckets.find((b) => Math.abs(b.cx - item.cx) < 2 && Math.abs(b.cy - item.cy) < 2);
+    item.cx += offX;
+    item.cy += offY;
+    let bucket = buckets.find((b) => Math.hypot(b.cx - item.cx, b.cy - item.cy) < mergeDist);
     if (!bucket) {
       bucket = { cx: item.cx, cy: item.cy, items: [] };
       buckets.push(bucket);
@@ -283,13 +302,18 @@ function slideFloatingOverlayLabels() {
     bucket.items.push(item);
   }
 
+  const maxPerBucket = curScale < 0.55 ? 1 : (curScale < 0.85 ? 2 : 4);
   for (const bucket of buckets) {
-    bucket.items.sort((a, b) => a.tag.localeCompare(b.tag));
-    const count = bucket.items.length;
-    const stepY = lcfg.stackSpacingPx;
+    bucket.items.sort((a, b) => parseFloat(b.el.style.fontSize || 12) - parseFloat(a.el.style.fontSize || 12));
+    const visibleItems = bucket.items.slice(0, maxPerBucket);
+    const hiddenItems = bucket.items.slice(maxPerBucket);
+    hiddenItems.forEach((h) => { h.el.style.left = "-9999px"; });
+
+    const count = visibleItems.length;
+    const stepY = lcfg.stackSpacingPx || 24;
     const startOffset = -((count - 1) * stepY) * 0.5;
 
-    bucket.items.forEach((item, idx) => {
+    visibleItems.forEach((item, idx) => {
       item.el.style.left = `${bucket.cx}px`;
       item.el.style.top = `${bucket.cy + startOffset + idx * stepY}px`;
     });
@@ -445,6 +469,10 @@ window.addEventListener("mouseup", () => {
   }
   updateFloatingLabelVisualStates(window.selectedTreeTags || new Set());
 });
+
+
+
+
 
 
 

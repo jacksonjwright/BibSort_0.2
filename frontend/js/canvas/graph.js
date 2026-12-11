@@ -140,7 +140,7 @@ function applyGraphState(payload, fitCamera = true) {
     if (toRemoveNodes.length) window.visNodes.remove(toRemoveNodes);
     window.visNodes.update(themedNodes);
 
-    if (addedIds.length && typeof registerNodeSpawns === "function") {
+    if (!window._suppressSpawnDoorbells && addedIds.length && typeof registerNodeSpawns === "function") {
       registerNodeSpawns(addedIds, true);
     }
 
@@ -148,6 +148,7 @@ function applyGraphState(payload, fitCamera = true) {
     const toRemoveEdges = window.visEdges.getIds().filter((id) => !incomingEdgeIds.has(id));
     if (toRemoveEdges.length) window.visEdges.remove(toRemoveEdges);
     window.visEdges.update(cleanEdges);
+    if (typeof executeCombinedFilter === "function") executeCombinedFilter();
     if (window.network) window.network.startSimulation();
 
     if (fitCamera) window.network.fit({ animation: true });
@@ -155,6 +156,8 @@ function applyGraphState(payload, fitCamera = true) {
   }
 
   if (typeof syncTimelineBounds === "function") syncTimelineBounds();
+  if (typeof rebuildSurfLayersFromGraph === "function") rebuildSurfLayersFromGraph();
+  if (typeof applyLayerPhysicsProfile === "function") applyLayerPhysicsProfile(window._surfLayersState?.activeLayerId || "root");
   buildFloatingLabels();
   executeCombinedFilter();
   requestAnimationFrame(() => {
@@ -162,6 +165,8 @@ function applyGraphState(payload, fitCamera = true) {
     if (window.network) window.network.redraw();
   });
     if (typeof syncTimelineBounds === "function") syncTimelineBounds();
+  if (typeof rebuildSurfLayersFromGraph === "function") rebuildSurfLayersFromGraph();
+  if (typeof applyLayerPhysicsProfile === "function") applyLayerPhysicsProfile(window._surfLayersState?.activeLayerId || "root");
   buildFloatingLabels();
   executeCombinedFilter();
   requestAnimationFrame(() => {
@@ -169,7 +174,13 @@ function applyGraphState(payload, fitCamera = true) {
     if (window.network) window.network.redraw();
   });
   if (typeof refreshHistoryButtons === "function") refreshHistoryButtons();
+  if (!window.activeSelectedNode && !window.activeInspectedEdgeId && !window.activeInspectedTag && typeof renderSidebarMetadata === "function") renderSidebarMetadata(null);
 }
+
+
+
+
+
 
 
 

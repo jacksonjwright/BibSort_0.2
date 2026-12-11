@@ -59,7 +59,7 @@
   window.togglePdfReaderDock = function () {
     const el = ensurePdfReaderPanel();
     if (!el) return;
-    if (el.classList.contains("panel-floating")) window.dockPanelToSide("pdf_reader", "left");
+    if (el.classList.contains("panel-floating")) window.dockPanelToSide("pdf_reader", "right");
     else window.floatPanelWindow("pdf_reader");
   };
 
@@ -208,9 +208,16 @@ function paintMergedPageHighlights(pageSvg, rawRects, accentColor) {
     const st = window._activePdfViewerState;
     st.sourceId = sourceId || window.activeSelectedNode || ""; st.activeQuote = targetQuote || "";
     el.classList.remove("hidden"); el.style.display = "";
-    if (el.classList.contains("panel-floating") && !el.style.left) {
-      window.floatPanelWindow("pdf_reader", Math.max(40, Math.round(window.innerWidth * 0.28)), 58);
-      el.style.setProperty("width", "580px", "important"); el.style.setProperty("height", "76vh", "important");
+    el.classList.remove("hidden");
+    if (el.parentElement?.id !== "right-sidebar") {
+      const curL = parseInt(el.style.left || "0", 10) || Math.max(48, Math.round(window.innerWidth * 0.24));
+      const curT = parseInt(el.style.top || "0", 10) || 52;
+      window.floatPanelWindow("pdf_reader", curL, curT);
+      if (!el.style.width || el.style.width === "100%") el.style.setProperty("width", "580px", "important");
+      if (!el.style.height || el.style.height === "auto") el.style.setProperty("height", "76vh", "important");
+    } else {
+      el.style.setProperty("display", "flex", "important");
+      if (typeof syncRightSidebar === "function") syncRightSidebar();
     }
 if (window.network) window.network.stopSimulation();
 
@@ -387,6 +394,78 @@ if (window.network) window.network.stopSimulation();
       showToast(isNote ? "Updated note!" : "Updated claim!");
     };
   };
+window.renderProjectPdfDirectory = function () {
+    const el = ensurePdfReaderPanel();
+    const body = document.getElementById("pdf-reader-body");
+    const fnameEl = document.getElementById("pdf-reader-filename");
+    if (!el || !body) return;
+    if (fnameEl) fnameEl.textContent = "Project PDF Directory";
+    window._activePdfViewerState = { sourceId: "", filename: "", pages: [], activeQuote: "", zoomPct: 100 };
+
+    const metaMap = window.graphState?.metadata || {};
+    const nodeGroups = [];
+    let totalPdfs = 0;
+
+    Object.entries(metaMap).forEach(([nodeId, m]) => {
+      const rawAtts = Array.isArray(m.attachments) && m.attachments.length > 0
+        ? m.attachments
+        : (m.pdf_filename ? [{ stored_name: m.pdf_filename, display_name: m.pdf_filename }] : []);
+      const pdfs = rawAtts.filter((a) => /\.pdf$/i.test(String(a.stored_name || a.display_name || "")));
+      if (!pdfs.length) return;
+      totalPdfs += pdfs.length;
+      const firstAuth = String(m.authors || "").split(";")[0].split(",")[0].trim() || "Source";
+      const cite = `${firstAuth}${m.year ? ` (${m.year})` : ""}`;
+      nodeGroups.push({ nodeId, cite, title: m.title || nodeId, pdfs });
+    });
+
+    nodeGroups.sort((a, b) => a.cite.localeCompare(b.cite));
+
+    if (!nodeGroups.length) {
+      body.innerHTML = `<div class="empty-state" style="margin:auto;text-align:center;">No PDFs attached to any nodes in this project yet.<br/><span class="muted" style="font-size:11px;">Select a node and use Attachments to upload a PDF.</span></div>`;
+      return;
+    }
+
+    body.innerHTML = `
+      <div style="width:100%;max-width:640px;display:flex;flex-direction:column;gap:8px;align-self:stretch;">
+        <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);padding-bottom:4px;border-bottom:1px solid var(--border-dim);">
+          ${totalPdfs} Attached PDF${totalPdfs === 1 ? "" : "s"} across ${nodeGroups.length} Node${nodeGroups.length === 1 ? "" : "s"}
+        </div>
+        ${nodeGroups.map((g) => `
+          <div style="background:var(--bg-panel);border:1px solid var(--border-dim);border-radius:4px;padding:8px 10px;">
+            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:5px;">
+              <span style="font-weight:700;font-size:11.5px;color:var(--text-bright);cursor:pointer;" onclick="if(typeof selectNodeOnCanvas==='function')selectNodeOnCanvas('${escapeHtml(g.nodeId)}')" title="Focus node on canvas">${escapeHtml(g.cite)}</span>
+              <span class="muted" style="font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(g.title)}</span>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:4px;">
+              ${g.pdfs.map((p) => `
+                <button type="button" class="btn btn-sm btn-outline" style="justify-content:flex-start;text-align:left;padding:4px 8px;font-size:11px;display:flex;align-items:center;gap:6px;"
+                  onclick="openBuiltInPdfViewer('${escapeHtml(p.stored_name)}', '${escapeHtml(g.nodeId)}')">
+                  <span style="color:var(--accent);">📄</span>
+                  <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(p.display_name || p.stored_name)}</span>
+                </button>
+              `).join("")}
+            </div>
+          </div>
+        `).join("")}
+      </div>
+    `;
+  };
+
+  window.ensurePdfReaderPanel = ensurePdfReaderPanel;
+  window.addEventListener("DOMContentLoaded", () => {
+    const el = ensurePdfReaderPanel();
+    const hdrControls = el.querySelector("#pdf-reader-header > div:last-child");
+    if (hdrControls && !document.getElementById("pdf-dir-btn")) {
+      const dirBtn = document.createElement("button");
+      dirBtn.id = "pdf-dir-btn";
+      dirBtn.type = "button";
+      dirBtn.className = "btn btn-sm btn-outline";
+      dirBtn.textContent = "☰ PDFs";
+      dirBtn.title = "List all attached PDFs by node";
+      dirBtn.onclick = (e) => { e.stopPropagation(); window.renderProjectPdfDirectory(); };
+      hdrControls.insertBefore(dirBtn, hdrControls.firstChild);
+    }
+  });
 })();
 
 

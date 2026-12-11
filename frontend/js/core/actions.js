@@ -42,10 +42,26 @@ window._lastSuggestions = [];
 function showToast(msg, durationMs = 3500) {
   const el = document.getElementById("status-toast");
   if (!el) return;
+  clearInterval(window._toastDotsTimer);
   el.textContent = msg;
   el.classList.remove("hidden");
   clearTimeout(window._toastTimer);
   window._toastTimer = setTimeout(() => el.classList.add("hidden"), durationMs);
+}
+
+function showLoadingToast(baseMsg) {
+  const el = document.getElementById("status-toast");
+  if (!el) return;
+  clearTimeout(window._toastTimer);
+  clearInterval(window._toastDotsTimer);
+  const cleanBase = String(baseMsg || "Working").replace(/\.+$/, "").trim();
+  let step = 1;
+  el.textContent = `${cleanBase} .`;
+  el.classList.remove("hidden");
+  window._toastDotsTimer = setInterval(() => {
+    step = (step % 3) + 1;
+    el.textContent = `${cleanBase} ${Array(step).fill(".").join(" ")}`;
+  }, 360);
 }
 
 window._topModalZ = 1200;
@@ -283,6 +299,7 @@ window.deleteSourceRecord = async function (sourceId, label = "") {
     return false;
   }
 };
+
 
 
 

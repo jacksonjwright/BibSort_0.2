@@ -74,6 +74,26 @@ function renderStyledEdges(activeNodeIds) {
   };
 
   const themeColors = getActiveThemeEdgeColors();
+const surfStHead = window._surfLayersState;
+  const actSurfHead = surfStHead?.activeLayerId || "root";
+  const wantedMasterEdges = (window.graphState.edges || []).filter((e) => {
+    const vnFrom = window.visNodes?.get(e.from);
+    const vnTo = window.visNodes?.get(e.to);
+    if (!vnFrom || !vnTo) return false;
+    if (e.is_anchor_edge) return Boolean(!vnFrom.fixed && !vnFrom.hidden);
+    if (vnFrom.fixed || vnTo.fixed || vnFrom.hidden || vnTo.hidden) return false;
+    const eRat = String(e.stance_rationale || "");
+    if (eRat.startsWith("SurfLayer:")) return eRat === `SurfLayer:${actSurfHead}`;
+    return true;
+  }).map(({ value, ...rest }) => rest);
+
+  const wantedIds = new Set(wantedMasterEdges.map((e) => e.id));
+  const curEdgeIds = new Set(window.visEdges.getIds());
+  const toDrop = [...curEdgeIds].filter((id) => !wantedIds.has(id));
+  const toAdd = wantedMasterEdges.filter((e) => !curEdgeIds.has(e.id));
+  if (toDrop.length) window.visEdges.remove(toDrop);
+  if (toAdd.length) window.visEdges.add(toAdd);
+
   const allEdges = window.visEdges.get();
   const metadata = window.graphState.metadata || {};
   const selectedId = window.activeSelectedNode ? String(window.activeSelectedNode) : null;
@@ -106,7 +126,29 @@ function renderStyledEdges(activeNodeIds) {
 
   const updates = [];
   for (const e of allEdges) {
-    if (e.is_anchor_edge) continue;
+    if (e.is_anchor_edge) {
+      const aNode = window.visNodes?.get(e.from);
+      const aActive = Boolean(aNode && !aNode.fixed && !aNode.hidden);
+      if (Boolean(e.physics) !== aActive) updates.push({ id: e.id, physics: aActive });
+      continue;
+    }
+    const surfSt = window._surfLayersState;
+    const actSurf = surfSt?.activeLayerId || "root";
+    const eRat = String(e.stance_rationale || "");
+    const isSurfLayerEdge = eRat.startsWith("SurfLayer:");
+    const isActiveLayerEdge = isSurfLayerEdge && eRat === `SurfLayer:${actSurf}`;
+    if (isSurfLayerEdge && !isActiveLayerEdge) {
+      updates.push({ id: e.id, hidden: true, physics: false });
+      continue;
+    }
+    const vnFrom = window.visNodes?.get(e.from);
+    const vnTo = window.visNodes?.get(e.to);
+    const isCrossPaneEdge = Boolean(vnFrom && vnTo && Boolean(vnFrom.fixed) !== Boolean(vnTo.fixed));
+    const bothFrozenLower = Boolean(vnFrom && vnTo && vnFrom.fixed && vnTo.fixed);
+    if (isCrossPaneEdge || bothFrozenLower) {
+      updates.push({ id: e.id, hidden: true, physics: false });
+      continue;
+    }
 
     const fromId = String(e.from);
     const toId = String(e.to);
@@ -115,12 +157,12 @@ function renderStyledEdges(activeNodeIds) {
     const isConnectedToSelected = isInspectedEdge || (Boolean(selectedId) && (fromId === selectedId || toId === selectedId));
     const isDirectedCit = Boolean(e.is_directed_citation) || e.arrows === "to" || Boolean(e.arrows?.to?.enabled);
     if (!showOntologyEdges && !isDirectedCit) {
-      updates.push({ id: e.id, hidden: true });
+      updates.push({ id: e.id, hidden: true, physics: false });
       continue;
     }
 
     if (!bothVisible || (!isDirectedCit && !topEdgeIds.has(e.id) && !isConnectedToSelected)) {
-      updates.push({ id: e.id, hidden: true });
+      updates.push({ id: e.id, hidden: true, physics: false });
       continue;
     }
 
@@ -155,7 +197,7 @@ function renderStyledEdges(activeNodeIds) {
       const solidHex = blendHexOpaque(themeColors.bgMain, targetHex, mixRatio);
       updates.push({
         id: e.id,
-        hidden: false,
+        hidden: false, physics: true,
         width: Math.max(width, cfg.selectedMinWidth),
         arrows: arrowSpec,
         color: { color: solidHex, highlight: solidHex, hover: solidHex, inherit: false, opacity: 1.0 },
@@ -164,13 +206,13 @@ function renderStyledEdges(activeNodeIds) {
       const midHex = blendHexOpaque(themeColors.bgMain, themeColors.shared, 0.07);
       updates.push({
         id: e.id,
-        hidden: false,
+        hidden: false, physics: true,
         width: 0.7,
         arrows: { to: { enabled: false } },
         color: { color: midHex, highlight: midHex, hover: midHex, inherit: false, opacity: 1.0 },
       });
     } else if (selectedId) {
-      updates.push({ id: e.id, hidden: true });
+      updates.push({ id: e.id, hidden: false, physics: true, width: 0.5, arrows: { to: { enabled: false } }, color: { color: "rgba(0,0,0,0)", highlight: "rgba(0,0,0,0)", hover: "rgba(0,0,0,0)", inherit: false, opacity: 0 } });
       continue;
     } else {
       const metaFrom = metadata[e.from] || metadata[fromId];
@@ -181,7 +223,7 @@ function renderStyledEdges(activeNodeIds) {
 
       updates.push({
         id: e.id,
-        hidden: false,
+        hidden: false, physics: true,
         width,
         arrows: { to: { enabled: false } },
         color: { color: solidHex, highlight: solidHex, hover: solidHex, inherit: false, opacity: 1.0 },
@@ -191,6 +233,8 @@ function renderStyledEdges(activeNodeIds) {
 
   window.visEdges.update(updates);
 }
+
+
 
 
 

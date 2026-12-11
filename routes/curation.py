@@ -122,7 +122,7 @@ def toggle_hide_tag(req: HideTagRequest):
     _, db = require_active_db()
     hidden = set(db.get_setting("hidden_tags", []))
     all_tags = [
-        r["tag"] for r in db.conn.execute("SELECT DISTINCT tag FROM source_tags WHERE is_active = 1").fetchall()
+        r["tag"] for r in db.conn.execute("SELECT DISTINCT tag FROM source_tags WHERE is_active = 1").fetchall()] + ["#Meta:Provenance:Catalogued_Claims", "#Meta:Provenance:Workflow_DAG"
     ]
     matching = [t for t in all_tags if t == req.prefix or t.startswith(req.prefix + ":")]
     if not matching:
@@ -234,5 +234,6 @@ def delete_curated_source(req: DeleteSourceRequest):
         db.conn.execute("DELETE FROM edges WHERE source_from = ? OR source_to = ?", (req.source_id, req.source_id))
         db.conn.execute("DELETE FROM sources WHERE id = ?", (req.source_id,))
     return {"status": "deleted", "graph": GraphBuilderService.build_graph_payload(db)}
+
 
 
