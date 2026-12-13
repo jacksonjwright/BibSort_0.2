@@ -299,12 +299,41 @@ window.deleteSourceRecord = async function (sourceId, label = "") {
     return false;
   }
 };
+(function initDraggableProjectModal() {
+  document.addEventListener("DOMContentLoaded", () => {
+    const modal = document.getElementById("project-modal");
+    const card = modal?.querySelector(".modal-card");
+    const hdr = card?.querySelector(".modal-header");
+    if (!modal || !card || !hdr) return;
+    hdr.style.cursor = "move";
+    hdr.style.userSelect = "none";
+    let dragging = false, startX = 0, startY = 0, curX = 0, curY = 0;
 
-
-
-
-
-
-
-
-
+    hdr.addEventListener("mousedown", (e) => {
+      if (e.target.closest("button, input, select")) return;
+      dragging = true;
+      startX = e.clientX - curX;
+      startY = e.clientY - curY;
+      document.body.style.userSelect = "none";
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (!dragging) return;
+      curX = e.clientX - startX;
+      curY = e.clientY - startY;
+      card.style.transform = `translate(${curX}px, ${curY}px)`;
+    });
+    window.addEventListener("mouseup", () => {
+      if (dragging) {
+        dragging = false;
+        document.body.style.userSelect = "";
+      }
+    });
+    const origOpenModal = window.openModal;
+    if (typeof origOpenModal === "function") {
+      window.openModal = function (id) {
+        if (id === "project-modal") { curX = 0; curY = 0; card.style.transform = ""; }
+        return origOpenModal.apply(this, arguments);
+      };
+    }
+  });
+})();

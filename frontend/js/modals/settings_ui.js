@@ -40,24 +40,25 @@ window.previewVisualAppearance = function () {
 
 
 window.applyUiSkin = function (skin) {
-  const chosen = ["pixel", "hifi", "papercraft"].includes(skin) ? skin : "papercraft";
-  if (chosen !== "pixel") {
-    document.documentElement.setAttribute("data-ui-skin", chosen);
-  } else {
-    document.documentElement.removeAttribute("data-ui-skin");
-  }
-  try { localStorage.setItem("bibsort_ui_skin", chosen); } catch (_) {}
-  if (typeof window.applySkinMotifAndNodes === "function") window.applySkinMotifAndNodes(chosen);
+  const chosen = ["papercraft", "cartographic"].includes(skin) ? skin : "papercraft";
+  document.body.classList.toggle("ui-cartographic", chosen === "cartographic");
+  document.documentElement.setAttribute("data-ui-skin", "papercraft");
+  localStorage.setItem("bibsort_ui_skin", chosen);
   const sel = document.getElementById("settings-ui-skin");
-  if (sel && sel.value !== chosen) sel.value = chosen;
+  if (sel) sel.value = chosen;
+  if (typeof window.applySkinMotifAndNodes === "function") {
+    window.applySkinMotifAndNodes("papercraft");
+  }
 };
 
-document.addEventListener("DOMContentLoaded", () => {
+window.addEventListener("DOMContentLoaded", () => {
   try {
-    const savedSkin = localStorage.getItem("bibsort_ui_skin") || "pixel";
+    const savedSkin = localStorage.getItem("bibsort_ui_skin") || "papercraft";
     window.applyUiSkin(savedSkin);
   } catch (_) {}
 });
+
+
 
 
 

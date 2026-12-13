@@ -184,7 +184,7 @@ function executeCombinedFilter() {
       hidden: !isActivePaneNode, _isBlurredUnderlay: isFrozenLowerPane, _underlayColor: baseColor,
       size: isFrozenLowerPane ? Math.max(5, computeConfiguredNodeSize(meta) * 0.85) : computeConfiguredNodeSize(meta), physics: isActivePaneNode, fixed: isActivePaneNode ? false : { x: true, y: true }, ...( !isActivePaneNode && window._frozenLayerCoords[n.id] ? { x: window._frozenLayerCoords[n.id].x, y: window._frozenLayerCoords[n.id].y } : {} ),
       opacity: 1.0,
-      borderWidth: Math.min(3.2, 2.0 / Math.max(0.55, window.network ? window.network.getScale() : 1.0)),
+      borderWidth: (localStorage.getItem("bibsort_node_material") === "luminous-rim" ? 2.6 : Math.min(3.2, 2.0 / Math.max(0.55, window.network ? window.network.getScale() : 1.0))),
       borderWidthSelected: Math.min(3.2, 2.0 / Math.max(0.55, window.network ? window.network.getScale() : 1.0)),
       color: {
         background: (focusNodeId && !isFocused && !isCitNeighbor)
@@ -221,13 +221,18 @@ function executeCombinedFilter() {
   }
   renderStyledEdges(matchedIds);
   if (window.network && _physWasEnabled && !window.activeDraggingAnchorId && !window._surfForceSim) {
-    window.network.physics.physicsEnabled = true;
+    const _wasTicking = Boolean(window.network.physics?.simulationInterval);
+    window.network.setOptions({ physics: { enabled: true } });
+    if (!_wasTicking) window.network.stopSimulation();
     window.network.redraw();
   }
-  if (!window.activeSelectedNode && !window.activeInspectedEdgeId && !window.activeInspectedTag && document.getElementById("all-citations-timeline-slot") && typeof renderSidebarMetadata === "function") {
+  if (!window.activeSelectedNode && !window.activeInspectedEdgeId && !window.activeInspectedTag && document.getElementById("all-citations-list-host") && typeof renderSidebarMetadata === "function") {
     renderSidebarMetadata(null);
   }
 }
+
+
+
 
 
 

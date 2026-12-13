@@ -20,7 +20,7 @@ html[data-ui-skin="papercraft"] select,
 html[data-ui-skin="papercraft"] #filter-bar,
 html[data-ui-skin="papercraft"] .modal-card,
 html[data-ui-skin="papercraft"] .tree-popover {
-  font-family: var(--font-sans-clean) !important;
+  font-family: var(--font-ui, "Segoe UI", sans-serif) !important;
 }
 
 /* Editorial serif headings & paper titles */
@@ -159,14 +159,17 @@ html[data-ui-skin="papercraft"] #sidebar-content p {
 }
 
 html[data-ui-skin="papercraft"] .floating-cluster-label {
-  font-family: var(--font-sans-clean) !important;
+  font-family: var(--font-ui, "Segoe UI", sans-serif) !important;
   font-weight: 600 !important;
   letter-spacing: 0.02em !important;
   text-shadow: none !important;
 }
 
-html[data-ui-skin="papercraft"] .tag-pill[style*="width:100%"] { font-family: var(--font-sans-clean) !important; font-size: 12px !important; padding: 5px 8px !important; }
+html[data-ui-skin="papercraft"] .tag-pill[style*="width:100%"] { font-family: var(--font-ui, "Segoe UI", sans-serif) !important; font-size: 12px !important; padding: 5px 8px !important; }
 
 html[data-ui-skin="papercraft"] #active-project-btn { width: 94px !important; min-width: 94px !important; max-width: 94px !important; display: inline-block !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; }
+
+
+
 
 

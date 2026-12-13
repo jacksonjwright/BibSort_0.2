@@ -380,8 +380,8 @@ function renderAllCitationsDirectory(container) {
     container.innerHTML = `
       <div id="all-citations-sticky-bar" style="position:sticky;top:0;z-index:5;background:var(--bg-panel);border-bottom:1px solid var(--border-dim);padding:7px 10px;display:flex;flex-direction:column;gap:6px;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:nowrap;">
-          <span id="all-citations-count-lbl" style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-muted);white-space:nowrap;flex-shrink:0;">All Citations (0)</span>
-          <div id="all-citations-timeline-slot" style="flex:1 1 auto;min-width:110px;max-width:175px;display:flex;align-items:center;"></div>
+          <span id="all-citations-count-lbl" style="color:var(--text-muted);font-size:11px;font-weight:500;text-transform:none;letter-spacing:0;white-space:nowrap;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;">All Citations (0)</span>
+          
           <select id="all-citations-sort-sel" onchange="window._allCitationsSort=this.value;renderSidebarMetadata(null);" style="font-size:10.5px;padding:1px 5px;height:22px;flex-shrink:0;">
             <option value="author">Author A–Z</option>
             <option value="year_desc">Year ↓</option>
@@ -464,6 +464,7 @@ function renderAllCitationsDirectory(container) {
         </div>
       `).join("");
 }
+
 
 
 

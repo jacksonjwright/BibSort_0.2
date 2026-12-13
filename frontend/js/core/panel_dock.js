@@ -7,7 +7,7 @@
     { id: "pdf_reader", icon: "❐", title: "PDF Reader", panelId: "pdf-reader-dock", bodySel: "#pdf-reader-body", headerSel: "#pdf-reader-header", defaultDocked: false },
   ];
   const BY_ID = Object.fromEntries(DEFS.map((d) => [d.id, d]));
-  let topZ = 1240;
+  let topZ = 1300;
 
   function redrawKeepCamera() {
     if (!window.network) return;
@@ -43,7 +43,7 @@
     if (fb) {
       fb.style.setProperty("justify-content", "flex-start", "important");
       fb.style.setProperty("gap", "14px", "important");
-      fb.style.setProperty("padding", "0 14px 0 0", "important"); fb.style.setProperty("height", "40px", "important");
+      fb.style.setProperty("padding", "0 14px", "important"); fb.style.setProperty("height", "40px", "important");
       fb.querySelectorAll(".bar-divider").forEach((el) => {
         if (!el.querySelector("input, select, button")) el.style.display = "none";
       });
@@ -54,15 +54,15 @@
   }
 
   function ensureLeftIconRail() {
-    const row = document.getElementById("left-workspace-row") || document.getElementById("dashboard-wrapper");
-    const stage = document.getElementById("canvas-stage");
-    if (!row) return null;
+    const dash = document.getElementById("dashboard-wrapper");
+    if (!dash) return null;
     let rail = document.getElementById("left-icon-rail");
     if (!rail) {
       rail = document.createElement("div");
       rail.id = "left-icon-rail";
-      rail.style.cssText = "flex:0 0 40px;width:40px;background:var(--bg-panel);border-right:1px solid var(--border-hard);border-top-right-radius:0;margin-top:-1px;display:flex;flex-direction:column;align-items:center;padding:8px 0;gap:6px;z-index:55;user-select:none;";
-const fileActions = [
+      rail.style.cssText = "flex:0 0 40px;width:40px;height:100vh;background:transparent;border-right:none;display:flex;flex-direction:column;align-items:center;padding:8px 0;gap:6px;z-index:55;user-select:none;box-sizing:border-box;";
+
+      const fileActions = [
         {
           id: "rail-action-load",
           title: "Load / Switch Project",
@@ -108,9 +108,10 @@ const fileActions = [
         btn.onclick = () => window.toggleRailPanel(d.id);
         rail.appendChild(btn);
       });
+
       const ghLink = document.createElement("a");
       ghLink.id = "left-rail-github-link";
-      ghLink.href = "https://github.com/jacksonjwright/BibSort_0.2";
+      ghLink.href = "https://github.com";
       ghLink.target = "_blank";
       ghLink.rel = "noopener noreferrer";
       ghLink.title = "View GitHub Repository";
@@ -120,8 +121,7 @@ const fileActions = [
       ghLink.onmouseleave = () => { ghLink.style.color = "var(--text-muted)"; ghLink.style.background = "transparent"; };
       rail.appendChild(ghLink);
 
-      if (stage && stage.parentElement === row) row.insertBefore(rail, stage);
-      else row.prepend(rail);
+      dash.prepend(rail);
     }
     return rail;
   }
@@ -172,6 +172,7 @@ const fileActions = [
         rightW = Math.min(Math.round(window.innerWidth * 0.50), Math.max(260, window.innerWidth - e.clientX));
         rsb.style.setProperty("flex", `0 0 ${rightW}px`, "important");
         rsb.style.setProperty("width", `${rightW}px`, "important");
+        if (typeof window.syncCameraPillPosition === "function") window.syncCameraPillPosition();
         redrawKeepCamera();
       });
       window.addEventListener("mouseup", () => {
@@ -190,6 +191,7 @@ const fileActions = [
     document.getElementById("left-dock-sidebar")?.remove();
     ensureLeftIconRail();
     ensureRightResizer();
+    if (typeof window.syncCameraPillPosition === "function") window.syncCameraPillPosition();
     const rsb = document.getElementById("right-sidebar");
     const fbH = document.getElementById("filter-bar")?.offsetHeight || 43;
     if (rsb) {
@@ -241,7 +243,7 @@ const fileActions = [
     const count = document.querySelectorAll(".dockable-panel.panel-floating").length;
     el.classList.add("panel-floating");
     document.body.appendChild(el);
-    el.style.cssText = `display:flex !important;z-index:${++topZ};left:${x !== null ? x : Math.min(window.innerWidth - 380, 48 + count * 26)}px !important;top:${y !== null ? y : Math.min(window.innerHeight - 320, 48 + count * 26)}px !important;width:360px !important;height:440px !important;`;
+    el.style.cssText = `display:flex !important;z-index:${++topZ} !important;left:${x !== null ? x : Math.min(window.innerWidth - 380, 48 + count * 26)}px !important;top:${y !== null ? y : Math.min(window.innerHeight - 320, 48 + count * 26)}px !important;width:360px !important;height:440px !important;`;
     const btn = el.querySelector(".panel-dock-btn");
     if (btn) { btn.textContent = "⇥"; btn.title = "Dock to right sidebar"; } const hdr = el.querySelector(def.headerSel); if (hdr) hdr.style.cursor = "move";
     syncRightSidebar();
@@ -326,7 +328,7 @@ const fileActions = [
     let dragEl = null, dragKey = "", sx = 0, sy = 0, sl = 0, st = 0, snapRight = false;
     document.addEventListener("mousedown", (e) => {
       const el = e.target?.closest?.(".dockable-panel");
-      if (el?.classList.contains("panel-floating")) el.style.zIndex = String(++topZ);
+      if (el?.classList.contains("panel-floating")) el.style.setProperty("z-index", String(++topZ), "important");
       const header = e.target?.closest?.(".modal-header, #sidebar-tree-header, #sidebar-inspector-header, #pdf-reader-header, .floating-controls-header");
       if (!header || !el || e.target?.closest?.("button, input, select")) return;
       const key = el.dataset.panelKey; if (!key) return;
@@ -352,6 +354,12 @@ const fileActions = [
     if (typeof openProjectModal === "function") setTimeout(() => openProjectModal(), 40);
   });
 })();
+
+
+
+
+
+
 
 
 

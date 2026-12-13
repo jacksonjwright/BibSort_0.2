@@ -3,7 +3,6 @@
     ["BibSort v2 // Literature Synthesis Terminal", "BibSort · Literature Synthesis Studio"],
     ["[DIR]", "Project"],
     ["[ONTOLOGY]", "Pipeline"],
-    ["[TREE]", "Tree"],
     ["[ADD]", "+ Add"],
     ["[SAVE]", "Export"],
     ["[SETTINGS]", "Preferences"],
@@ -34,7 +33,7 @@
   }
 
   window.applySkinMotifAndNodes = function (skin) {
-    const isClean = skin === "papercraft" || skin === "hifi";
+    const isClean = skin === "papercraft" || skin === "hifi" || skin === "cartographic";
     document.title = isClean ? "BibSort · Literature Synthesis Studio" : "BibSort v2 // Literature Synthesis Terminal";
     swapTextNodes(document.body, isClean);
 
@@ -68,4 +67,7 @@
     }
   };
 })();
+
+
+
 

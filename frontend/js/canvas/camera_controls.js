@@ -46,7 +46,39 @@
     });
 
     host.appendChild(pill);
+    function syncCameraPillPosition() {
+      const histGrp = document.getElementById("history-right-group");
+      const fb = document.getElementById("filter-bar");
+      if (histGrp && histGrp.offsetWidth > 0) {
+        const r = histGrp.getBoundingClientRect();
+        const rightOffset = Math.max(12, Math.round(window.innerWidth - r.right));
+        const topOffset = Math.max(48, Math.round(r.bottom) + 12);
+        pill.style.setProperty("top", `${topOffset}px`, "important");
+        pill.style.setProperty("right", `${rightOffset}px`, "important");
+        return;
+      }
+      const rsb = document.getElementById("right-sidebar");
+      const fbH = fb ? Math.round(fb.getBoundingClientRect().height) : 40;
+      const rightOffset = (rsb && rsb.offsetWidth > 0 && rsb.style.display !== "none")
+        ? Math.max(12, Math.round(window.innerWidth - rsb.getBoundingClientRect().left) + 12)
+        : 12;
+      pill.style.setProperty("top", `${fbH + 12}px`, "important");
+      pill.style.setProperty("right", `${rightOffset}px`, "important");
+    }
+    window.syncCameraPillPosition = syncCameraPillPosition;
+    syncCameraPillPosition();
+    window.addEventListener("resize", syncCameraPillPosition);
+    if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(syncCameraPillPosition);
+      const rsb = document.getElementById("right-sidebar");
+      const fb = document.getElementById("filter-bar");
+      if (rsb) ro.observe(rsb);
+      if (fb) ro.observe(fb);
+    }
+    setTimeout(syncCameraPillPosition, 120);
   }
 
   window.addEventListener("DOMContentLoaded", initCameraControls);
 })();
+
+

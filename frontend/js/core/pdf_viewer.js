@@ -206,7 +206,13 @@ function paintMergedPageHighlights(pageSvg, rawRects, accentColor) {
     const el = ensurePdfReaderPanel(), body = document.getElementById("pdf-reader-body"), nameEl = document.getElementById("pdf-reader-filename");
     if (!el || !body) return;
     const st = window._activePdfViewerState;
-    st.sourceId = sourceId || window.activeSelectedNode || ""; st.activeQuote = targetQuote || "";
+st.sourceId = sourceId || window.activeSelectedNode || "";
+    st.activeQuote = targetQuote || "";
+    if (st.sourceId && String(window.activeSelectedNode || "") !== String(st.sourceId)) {
+      window.activeSelectedNode = st.sourceId;
+      if (typeof renderSidebarMetadata === "function") renderSidebarMetadata(st.sourceId);
+      if (typeof executeCombinedFilter === "function") executeCombinedFilter();
+    }
     el.classList.remove("hidden"); el.style.display = "";
     el.classList.remove("hidden");
     if (el.parentElement?.id !== "right-sidebar") {
@@ -467,5 +473,6 @@ window.renderProjectPdfDirectory = function () {
     }
   });
 })();
+
 
 

@@ -111,6 +111,9 @@ function buildFloatingLabels() {
       if (typeof triggerLabelKineticEffect === "function") {
         triggerLabelKineticEffect(this, cleanText);
       }
+      window.activeSelectedNode = null;
+      window.activeInspectedEdgeId = null;
+      if (window.network) window.network.unselectAll();
       if (typeof setSingleTreeTag === "function") {
         setSingleTreeTag(rawTag);
       }
@@ -469,6 +472,9 @@ window.addEventListener("mouseup", () => {
   }
   updateFloatingLabelVisualStates(window.selectedTreeTags || new Set());
 });
+
+
+
 
 
 

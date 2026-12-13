@@ -109,8 +109,7 @@ const surfStHead = window._surfLayersState;
     if (e.is_anchor_edge) continue;
     const fromId = String(e.from);
     const toId = String(e.to);
-    const bothVisible = !visibleSet || (visibleSet.has(fromId) && visibleSet.has(toId));
-    if (!bothVisible) continue;
+    // Keep all active-layer edges in topEdgeIds so outside-label edges dim instead of vanishing
 
     if (!buckets[fromId]) buckets[fromId] = [];
     if (!buckets[toId]) buckets[toId] = [];
@@ -161,14 +160,16 @@ const surfStHead = window._surfLayersState;
       continue;
     }
 
-    if (!bothVisible || (!isDirectedCit && !topEdgeIds.has(e.id) && !isConnectedToSelected)) {
+    if (!isDirectedCit && !topEdgeIds.has(e.id) && !isConnectedToSelected) {
       updates.push({ id: e.id, hidden: true, physics: false });
       continue;
     }
 
+    const groupDimScale = (!bothVisible && !isConnectedToSelected) ? 0.22 : 1.0;
+
     const weight = Math.max(1, Number(e.weight || 1));
     const width = Math.min(cfg.baseWidth + (weight - 1) * cfg.weightWidthSlope, cfg.maxWidth);
-    const strengthMix = Math.min(cfg.baseOpacity + (weight - 1) * cfg.weightOpacitySlope, cfg.maxOpacity);
+    const strengthMix = groupDimScale * Math.min(cfg.baseOpacity + (weight - 1) * cfg.weightOpacitySlope, cfg.maxOpacity);
 
     if (isConnectedToSelected && isDirectedCit) {
       const resolved = resolveEdgeStance(e);
@@ -233,6 +234,11 @@ const surfStHead = window._surfLayersState;
 
   window.visEdges.update(updates);
 }
+
+
+
+
+
 
 
 

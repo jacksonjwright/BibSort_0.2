@@ -1,7 +1,9 @@
 ﻿window.UI_FONT_STACKS = {
+  "archival-trio": "'Segoe UI', Tahoma, sans-serif",
   segoe: "'Segoe UI', Tahoma, sans-serif",
   consolas: "'Consolas', 'Lucida Console', monospace",
   georgia: "'Georgia', 'Times New Roman', serif",
+  "editorial-index": "'Inter', 'Segoe UI', sans-serif",
   trebuchet: "'Trebuchet MS', Verdana, sans-serif",
   courier: "'Courier New', Courier, monospace",
   pixel: "'Silkscreen', 'Lucida Console', monospace",
@@ -43,7 +45,7 @@ function applyDitherTheme(themeId, fontName) {
   root.setAttribute("data-theme-mode", pal.isLight ? "light" : "dark");
   root.setAttribute("data-font", font);
 
-  root.style.setProperty("--font-ui", window.UI_FONT_STACKS[font]);
+  root.style.setProperty("--font-ui", "'Segoe UI', Tahoma, sans-serif");
   root.style.setProperty("--bg-main", pal.bgMain);
   root.style.setProperty("--bg-panel", pal.bgPanel);
   root.style.setProperty("--bg-elevated", pal.bgElevated);
@@ -64,6 +66,13 @@ function applyDitherTheme(themeId, fontName) {
   if (themeSel) themeSel.value = pal.id;
   const fontSel = document.getElementById("settings-ui-font");
   if (fontSel) fontSel.value = font;
+
+  
+  
+  const curSkin = localStorage.getItem("bibsort_ui_skin") || document.getElementById("settings-ui-skin")?.value || "papercraft";
+  document.body.classList.toggle("ui-cartographic", curSkin === "cartographic");
+  const dgChk = document.getElementById("toggle-canvas-dotgrid");
+  if (dgChk) dgChk.checked = localStorage.getItem("bibsort_canvas_dotgrid") === "1";
 
   if (typeof applyThemeOntologyColors === "function") {
     applyThemeOntologyColors(pal.id);
@@ -134,10 +143,24 @@ window.addEventListener("resize", () => {
 
 window.addEventListener("DOMContentLoaded", () => {
   const savedTheme = localStorage.getItem("bibsort_theme") || "hm-10";
-  const savedFont = localStorage.getItem("bibsort_font") || "segoe";
+  const savedFont = localStorage.getItem("bibsort_font") || "archival-trio";
   applyDitherTheme(savedTheme, savedFont);
 });
+window.toggleCanvasDotGrid = function (enabled) {
+  localStorage.setItem("bibsort_canvas_dotgrid", enabled ? "1" : "0");
+  if (window.network) window.network.redraw();
+};
 
+const _origApplyUiSkin = window.applyUiSkin;
+window.applyUiSkin = function (skin) {
+  document.body.classList.toggle("ui-cartographic", skin === "cartographic");
+  if (typeof _origApplyUiSkin === "function") {
+    _origApplyUiSkin(skin === "cartographic" ? "hifi" : skin);
+  }
+  localStorage.setItem("bibsort_ui_skin", skin);
+  const sel = document.getElementById("settings-ui-skin");
+  if (sel) sel.value = skin;
+};
 
 
 

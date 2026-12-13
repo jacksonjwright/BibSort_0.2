@@ -24,27 +24,37 @@ function attachNetworkEventHandlers() {
   if (!window.network) return;
 
   window.network.on("click", (params) => {
-    if (params.nodes.length > 0) {
-      const clickedId = params.nodes[0];
-      window.activeSelectedNode = clickedId;
+    const clearLabelSelection = () => {
       window.activeInspectedTag = null;
-      window.activeInspectedEdgeId = null;
-      if (typeof window.jumpToNodeSurfLayerIfNeeded === "function") window.jumpToNodeSurfLayerIfNeeded(clickedId);
-      renderSidebarMetadata(clickedId);
-    } else if (params.edges && params.edges.length > 0) {
-      const clickedEdgeId = params.edges[0];
-      if (typeof renderSidebarEdgeView === "function") {
-        renderSidebarEdgeView(clickedEdgeId);
-      }
-    } else {
-      window.activeSelectedNode = null;
-      window.activeInspectedTag = null;
-      window.activeInspectedEdgeId = null;
       if (window.selectedTreeTags && window.selectedTreeTags.size > 0) {
         window.selectedTreeTags.clear();
         if (typeof syncTreeCheckboxes === "function") syncTreeCheckboxes();
         if (typeof updateTreeTriggerLabel === "function") updateTreeTriggerLabel();
       }
+      if (typeof updateFloatingLabelVisualStates === "function") {
+        updateFloatingLabelVisualStates(new Set());
+      }
+    };
+
+    if (params.nodes.length > 0) {
+      const clickedId = params.nodes[0];
+      clearLabelSelection();
+      window.activeSelectedNode = clickedId;
+      window.activeInspectedEdgeId = null;
+      if (typeof window.jumpToNodeSurfLayerIfNeeded === "function") window.jumpToNodeSurfLayerIfNeeded(clickedId);
+      renderSidebarMetadata(clickedId);
+    } else if (params.edges && params.edges.length > 0) {
+      const clickedEdgeId = params.edges[0];
+      clearLabelSelection();
+      window.activeSelectedNode = null;
+      window.activeInspectedEdgeId = clickedEdgeId;
+      if (typeof renderSidebarEdgeView === "function") {
+        renderSidebarEdgeView(clickedEdgeId);
+      }
+    } else {
+      clearLabelSelection();
+      window.activeSelectedNode = null;
+      window.activeInspectedEdgeId = null;
       renderSidebarMetadata(null);
     }
     executeCombinedFilter();
@@ -61,6 +71,30 @@ function attachNetworkEventHandlers() {
   });
 
   window.network.on("beforeDrawing", (ctx) => {
+    if (localStorage.getItem("bibsort_canvas_dotgrid") === "1" && window.network) {
+      const sc = window.network.getScale();
+      const vp = window.network.getViewPosition();
+      const dpr = window.devicePixelRatio || 1;
+      const cw = ctx.canvas.width / dpr;
+      const ch = ctx.canvas.height / dpr;
+      const step = sc < 0.35 ? 160 : (sc < 0.75 ? 80 : 40);
+      const halfW = (cw / 2) / sc;
+      const halfH = (ch / 2) / sc;
+      const startX = Math.floor((vp.x - halfW) / step) * step;
+      const endX = Math.ceil((vp.x + halfW) / step) * step;
+      const startY = Math.floor((vp.y - halfH) / step) * step;
+      const endY = Math.ceil((vp.y + halfH) / step) * step;
+      const isLight = document.documentElement.getAttribute("data-theme-mode") === "light";
+      ctx.save();
+      ctx.fillStyle = isLight ? "rgba(15, 23, 42, 0.16)" : "rgba(148, 163, 184, 0.15)";
+      const r = Math.max(1.0, 1.35 / sc);
+      for (let gx = startX; gx <= endX; gx += step) {
+        for (let gy = startY; gy <= endY; gy += step) {
+          ctx.fillRect(gx - r * 0.5, gy - r * 0.5, r, r);
+        }
+      }
+      ctx.restore();
+    }
     if (typeof window.drawBakedSurfUnderlay === "function") window.drawBakedSurfUnderlay(ctx);
     if (typeof renderDitherIllumination === "function") {
       renderDitherIllumination(ctx);
@@ -184,16 +218,87 @@ function adjustNetworkPhysicsRuntime() {
 
   window._physicsRampRaf = requestAnimationFrame(stepPhysicsRamp);
 }
+(function initMiddleClickAutoPan() {
+  window.addEventListener("DOMContentLoaded", () => {
+    const stage = document.getElementById("canvas-stage") || document.getElementById("mynetwork");
+    if (!stage) return;
 
+    let active = false;
+    let originX = 0, originY = 0;
+    let curX = 0, curY = 0;
+    let rafId = null;
+    let markerEl = null;
 
+    function stopAutoPan() {
+      if (!active) return;
+      active = false;
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+      if (markerEl) { markerEl.remove(); markerEl = null; }
+      document.body.style.cursor = "";
+    }
 
+    function tickAutoPan() {
+      if (!active || !window.network) { rafId = null; return; }
+      const dx = curX - originX;
+      const dy = curY - originY;
+      const deadZone = 16;
+      const dist = Math.hypot(dx, dy);
 
+      if (dist > deadZone) {
+        const eff = dist - deadZone;
+        const speed = Math.min(20, (eff * 0.055) + (eff * eff * 0.00035));
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const sc = window.network.getScale() || 1;
+        const vp = window.network.getViewPosition();
+        window.network.moveTo({
+          position: { x: vp.x + (nx * speed) / sc, y: vp.y + (ny * speed) / sc },
+          animation: false,
+        });
+      }
+      rafId = requestAnimationFrame(tickAutoPan);
+    }
 
+    stage.addEventListener("mousedown", (e) => {
+      if (active) {
+        e.preventDefault();
+        e.stopPropagation();
+        stopAutoPan();
+        return;
+      }
+      if (e.button !== 1 || !window.network) return;
+      const rect = stage.getBoundingClientRect();
+      const domPt = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      if (window.network.getNodeAt(domPt) || window.network.getEdgeAt(domPt)) return;
 
+      e.preventDefault();
+      e.stopPropagation();
+      active = true;
+      originX = curX = e.clientX;
+      originY = curY = e.clientY;
+      document.body.style.cursor = "all-scroll";
 
+      markerEl = document.createElement("div");
+      markerEl.style.cssText = `position:fixed;left:${originX - 14}px;top:${originY - 14}px;width:28px;height:28px;border-radius:50%;border:1px solid var(--border-hard, rgba(148,163,184,0.35));background:color-mix(in srgb, var(--bg-panel, #0f172a) 48%, transparent);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-shadow:0 2px 8px rgba(0,0,0,0.28);pointer-events:none;z-index:2500;display:flex;align-items:center;justify-content:center;color:var(--text-muted, #94a3b8);`;
+      markerEl.innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 2v12M2 8h12"/><circle cx="8" cy="8" r="1.5" fill="currentColor"/></svg>';
+      document.body.appendChild(markerEl);
 
+      rafId = requestAnimationFrame(tickAutoPan);
+    }, true);
 
+    window.addEventListener("mousemove", (e) => {
+      if (!active) return;
+      curX = e.clientX;
+      curY = e.clientY;
+    }, true);
 
+    window.addEventListener("mousedown", (e) => {
+      if (active && !stage.contains(e.target)) stopAutoPan();
+    }, true);
 
-
+    window.addEventListener("keydown", (e) => {
+      if (active && e.key === "Escape") stopAutoPan();
+    });
+  });
+})();
 
