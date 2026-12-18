@@ -1,4 +1,4 @@
-﻿import json
+import json
 import tempfile
 from pathlib import Path
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
@@ -30,7 +30,7 @@ def get_source_claims_endpoint(source_id: str):
     with db._lock:
         row = db.conn.execute("SELECT strata_manifest_json FROM sources WHERE id = ?", (source_id,)).fetchone()
     manifest = json.loads(row["strata_manifest_json"] or "{}") if row and row["strata_manifest_json"] else {}
-    return {"source_id": source_id, "claims": db.get_source_claims(source_id), "notes": manifest.get("notes") or [], "cohort_samples": manifest.get("cohort_samples") or [], "workflow": manifest.get("workflow") or [], "strata_repo": manifest.get("repo") or ""}
+    return {"source_id": source_id, "claims": db.get_source_claims(source_id), "notes": manifest.get("notes") or [], "cohort_samples": manifest.get("cohort_samples") or [], "evidence_table": manifest.get("evidence_table") or None, "workflow": manifest.get("workflow") or [], "strata_repo": manifest.get("repo") or ""}
 
 @router.post("/sources/{source_id:path}/claims/extract")
 def extract_source_claims_endpoint(source_id: str):
@@ -222,3 +222,53 @@ def delete_source_claim_body(req: ClaimDeleteRequest):
         with db._tx():
             db.conn.execute("DELETE FROM source_tags WHERE source_id = ? AND tag = ?", (sid, "#Meta:Provenance:Catalogued_Claims"))
     return {"status": "ok", "claims": remaining, "graph": GraphBuilderService.build_graph_payload(db)}
+
+class SourceEvidenceSaveRequest(BaseModel):
+    source_id: str
+    evidence: dict
+
+class SourceEvidenceGateRequest(BaseModel):
+    source_id: str
+    enabled: bool
+
+@router.post("/sources/evidence/toggle-gate")
+def toggle_source_evidence_gate(req: SourceEvidenceGateRequest):
+    _, db = require_active_db()
+    sid = req.source_id.strip()
+    if req.enabled:
+        db.set_source_tag(sid, "#Meta:Empirical_Evidence", origin="manual", is_active=True)
+    else:
+        with db._tx():
+            db.conn.execute("DELETE FROM source_tags WHERE source_id = ? AND tag = ?", (sid, "#Meta:Empirical_Evidence"))
+    return {"status": "ok", "enabled": req.enabled, "graph": GraphBuilderService.build_graph_payload(db)}
+
+@router.post("/sources/evidence/extract")
+def extract_source_evidence_route(req: SourceEvidenceGateRequest):
+    from services.nlp.claim_provenance import ClaimProvenanceService
+    bundle_dir, db = require_active_db()
+    sid = req.source_id.strip()
+    with db._lock:
+        row = db.conn.execute("SELECT * FROM sources WHERE id = ?", (sid,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Source not found")
+    src = dict(row)
+    ev = ClaimProvenanceService.extract_structured_evidence(src, db=db, bundle_dir=bundle_dir)
+    manifest = json.loads(src.get("strata_manifest_json") or "{}") if src.get("strata_manifest_json") else {}
+    manifest["evidence_table"] = ev
+    db.save_strata_manifest(sid, manifest)
+    db.set_source_tag(sid, "#Meta:Empirical_Evidence", origin="enrichment", is_active=True)
+    return {"status": "ok", "evidence": ev, "graph": GraphBuilderService.build_graph_payload(db)}
+
+@router.post("/sources/evidence/save")
+def save_source_evidence_route(req: SourceEvidenceSaveRequest):
+    _, db = require_active_db()
+    sid = req.source_id.strip()
+    with db._lock:
+        row = db.conn.execute("SELECT strata_manifest_json FROM sources WHERE id = ?", (sid,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Source not found")
+    manifest = json.loads(row["strata_manifest_json"] or "{}") if row["strata_manifest_json"] else {}
+    manifest["evidence_table"] = req.evidence
+    db.save_strata_manifest(sid, manifest)
+    return {"status": "ok", "evidence": req.evidence}
+

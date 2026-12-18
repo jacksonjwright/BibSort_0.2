@@ -1,4 +1,4 @@
-﻿window.UI_FONT_STACKS = {
+window.UI_FONT_STACKS = {
   "archival-trio": "'Segoe UI', Tahoma, sans-serif",
   segoe: "'Segoe UI', Tahoma, sans-serif",
   consolas: "'Consolas', 'Lucida Console', monospace",
@@ -161,6 +161,8 @@ window.applyUiSkin = function (skin) {
   const sel = document.getElementById("settings-ui-skin");
   if (sel) sel.value = skin;
 };
+
+
 
 
 

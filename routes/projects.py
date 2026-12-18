@@ -42,6 +42,79 @@ def open_project(req: OpenProjectRequest):
     return {"status": "opened", "project_name": bundle_dir.stem, "graph": GraphBuilderService.build_graph_payload(db)}
 
 
+
+@router.post("/projects/import-drop")
+async def import_dropped_bundle(
+    files: list[UploadFile] = File(...),
+    rel_paths: list[str] = Form([]),
+    auto_open: bool = Form(True),
+):
+    from fastapi import HTTPException
+    import shutil
+    from datetime import datetime
+
+    if not files:
+        raise HTTPException(status_code=400, detail="No files uploaded.")
+
+    bundle_dir = None
+    if len(files) == 1 and Path(files[0].filename).suffix.lower() in (".zip", ".bibsort"):
+        suffix = Path(files[0].filename).suffix.lower()
+        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+            tmp.write(await files[0].read())
+            tmp_path = Path(tmp.name)
+        try:
+            named_tmp = tmp_path.parent / files[0].filename
+            if named_tmp != tmp_path:
+                named_tmp.unlink(missing_ok=True)
+                tmp_path.rename(named_tmp)
+                tmp_path = named_tmp
+            bundle_dir = workspace.import_archive_bundle(tmp_path)
+        finally:
+            tmp_path.unlink(missing_ok=True)
+        if bundle_dir is None:
+            raise HTTPException(status_code=400, detail="Archive missing project.db.")
+    else:
+        staging_dir = Path(tempfile.mkdtemp(prefix="bibsort_drop_"))
+        try:
+            paths_list = rel_paths if len(rel_paths) == len(files) else [f.filename for f in files]
+            for up_file, rel in zip(files, paths_list):
+                clean_rel = rel.replace("\\", "/").lstrip("/")
+                dest = (staging_dir / clean_rel).resolve()
+                if not str(dest).startswith(str(staging_dir.resolve())):
+                    continue
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with open(dest, "wb") as out_f:
+                    out_f.write(await up_file.read())
+
+            db_matches = list(staging_dir.rglob("project.db"))
+            if not db_matches:
+                raise HTTPException(status_code=400, detail="Dropped folder missing project.db.")
+
+            src_bundle = db_matches[0].parent
+            base_name = src_bundle.name[:-8] if src_bundle.name.lower().endswith(".bibsort") else src_bundle.name
+            safe_name = "".join(c for c in base_name if c.isalnum() or c in (" ", "-", "_")).strip() or "Imported_Project"
+            target_bundle = workspace.workspace_dir / f"{safe_name}.bibsort"
+            if target_bundle.exists():
+                target_bundle = workspace.workspace_dir / f"{safe_name}_{datetime.now().strftime('%H%M%S')}.bibsort"
+
+            shutil.copytree(src_bundle, target_bundle)
+            (target_bundle / "pdfs").mkdir(exist_ok=True)
+            workspace.register_project_path(target_bundle)
+            bundle_dir = target_bundle
+        finally:
+            shutil.rmtree(staging_dir, ignore_errors=True)
+
+    if auto_open:
+        if isinstance(ACTIVE_SESSION.get("db"), ProjectDatabase):
+            ACTIVE_SESSION["db"].close()
+        opened_dir, db = workspace.open_project(bundle_dir)
+        ACTIVE_SESSION["bundle_dir"] = opened_dir
+        ACTIVE_SESSION["db"] = db
+        return {"status": "opened", "project_name": opened_dir.stem, "bundle_path": str(bundle_dir), "graph": GraphBuilderService.build_graph_payload(db)}
+
+    return {"status": "imported", "project_name": bundle_dir.stem, "bundle_path": str(bundle_dir)}
+
+
 @router.post("/projects/save")
 def save_project_to_disk():
     bundle_dir, db = require_active_db()

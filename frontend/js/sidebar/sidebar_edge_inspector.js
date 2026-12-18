@@ -1,4 +1,4 @@
-﻿window.activeInspectedEdgeId = null;
+          ${edge.stance_rationale ? `<div class="provenance-ai-badge">◈ AI STANCE RATIONALE</div><div>${escapeHtml(edge.stance_rationale)}</div>` : `<span class="muted">No explicit stance rationale recorded yet. Select an override above or run [GENAI] synthesis.</span>`}
 
 function renderSidebarEdgeView(edgeId) {
   const container = document.getElementById("sidebar-content");
@@ -104,8 +104,8 @@ function renderSidebarEdgeView(edgeId) {
             <option value="neutral" ${edge.manual_stance === "neutral" ? "selected" : ""}>Neutral</option>
           </select>
         </div>
-        <div class="edge-rationale" style="margin-top:6px;font-style:normal;color:var(--text-main);">
-          ${escapeHtml(edge.stance_rationale || "No explicit stance rationale recorded yet. Select an override above or run [GENAI] synthesis.")}
+        <div class="edge-rationale ${edge.stance_rationale ? "provenance-ai" : ""}" style="margin-top:6px;font-style:normal;color:var(--text-main);">
+          ${edge.stance_rationale ? `<div class="provenance-ai-badge">◈ AI STANCE RATIONALE</div><div>${escapeHtml(edge.stance_rationale)}</div>` : `<span class="muted">No explicit stance rationale recorded yet. Select an override above or run [GENAI] synthesis.</span>`}
         </div>
       </div>
     </div>
@@ -143,4 +143,10 @@ function clearEdgeInspector() {
 }
 
 
+
+
+
+
+
+        <div class="edge-rationale ${edge.stance_rationale ? "provenance-ai" : ""}" style="margin-top:6px;font-style:normal;color:var(--text-main);">
 

@@ -173,3 +173,26 @@ html[data-ui-skin="papercraft"] #active-project-btn { width: 94px !important; mi
 
 
 
+
+/* Uniform 1px hairline weights across panels & orange trim in Papercraft */
+html[data-ui-skin="papercraft"] #right-sidebar {
+  border-left: 1px solid var(--paper-hairline) !important;
+}
+html[data-ui-skin="papercraft"] #chrome-l-frame {
+  border-width: 1px !important;
+  outline-width: 1px !important;
+}
+
+/* Match right-sidebar border color to subtle paper hairline & symmetrical Undo|Redo split */
+html[data-ui-skin="papercraft"] #right-sidebar {
+  border-left: 1px solid var(--paper-hairline) !important;
+  border-left-color: var(--paper-hairline) !important;
+}
+html[data-ui-skin="papercraft"] #undo-redo-group #btn-undo {
+  border-top-right-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+}
+html[data-ui-skin="papercraft"] #undo-redo-group #btn-redo {
+  border-top-left-radius: 0 !important;
+  border-bottom-left-radius: 0 !important;
+}

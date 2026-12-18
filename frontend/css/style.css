@@ -1,4 +1,6 @@
-﻿:root {
+:root { --status-green: #4ade80; }
+[data-theme-mode="light"] { --status-green: #15803d; }
+:root {
   --font-ui: 'Space Grotesk', 'Inter', -apple-system, sans-serif;
   --font-reading: 'Inter', 'IBM Plex Sans', sans-serif;
   --mono-font: 'JetBrains Mono', monospace;
@@ -172,3 +174,37 @@ input[type="range"]::-webkit-slider-thumb {
 }
 
 
+
+
+/* Floating cluster labels: solid cardstock in Paper skin, frosted glass in Glass (ui-cartographic) skin */
+.floating-cluster-label.tag-pill {
+  background: color-mix(in srgb, var(--label-accent, var(--accent)) 14%, var(--bg-panel));
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.22);
+}
+body.ui-cartographic .floating-cluster-label.tag-pill {
+  background: var(--label-tint-glass, rgba(148, 163, 184, 0.22));
+  backdrop-filter: blur(6px) saturate(1.25) !important;
+  -webkit-backdrop-filter: blur(6px) saturate(1.25) !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+/* Ensure all textareas & inputs (AI Synthesis question box, Inspector Abstract editor, etc.) contrast cleanly with theme background */
+textarea,
+input[type="text"],
+input[type="search"],
+input[type="number"],
+input[type="password"],
+select,
+#disc-ask-q,
+#sidebar-content textarea {
+  color: var(--text-bright) !important;
+  background-color: var(--bg-input) !important;
+  caret-color: var(--accent) !important;
+}
+textarea::placeholder,
+input::placeholder {
+  color: var(--text-muted) !important;
+  opacity: 0.85;
+}

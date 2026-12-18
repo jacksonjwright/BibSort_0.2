@@ -1,4 +1,4 @@
-﻿import json
+import json
 import urllib.parse
 import urllib.request
 import re
@@ -10,7 +10,7 @@ from services.api_clients import ScholarlyAPIClients
 class OnlineEnrichmentService:
     """Enriches metadata, full abstracts, citation counts, directed citations, and paper suggestions."""
 
-    def __init__(self, mailto: str = "bibsort-user@example.com"):
+    def __init__(self, mailto: str = "bibsort-research@gmail.com"):
         self.clients = ScholarlyAPIClients(mailto=mailto)
 
     @staticmethod
@@ -64,7 +64,164 @@ class OnlineEnrichmentService:
             "citation_count": cit_count,
         }
 
-    def enrich_project(self, db: ProjectDatabase, apply_taxonomy_tags: bool = True) -> dict:
+    def fetch_open_access_pdf(self, db: ProjectDatabase, source_id: str, doi: str, title: str, bundle_dir=None) -> str:
+        if not bundle_dir:
+            return ""
+        clean_doi = re.sub(r"^https?://(dx\.)?doi\.org/", "", (doi or "").strip(), flags=re.I)
+        oa_base = "https://" + "api.openalex.org/works"
+        url = (
+            (oa_base + "/https://doi.org" + "/" + urllib.parse.quote(clean_doi)) + f"?select=best_oa_location,open_access,locations"
+            if clean_doi
+            else f"{oa_base}?search={urllib.parse.quote((title or '')[:140])}&per-page=1&select=best_oa_location,open_access,locations"
+        )
+        candidates: list[str] = []
+        data = self.clients.request_json(url) or {}
+        work = data if clean_doi else ((data.get("results") or [{}])[0])
+        for loc in [work.get("best_oa_location") or {}] + (work.get("locations") or []):
+            for k in ("pdf_url", "landing_page_url"):
+                u = (loc.get(k) or "").strip()
+                if u.startswith("http") and u not in candidates:
+                    candidates.append(u)
+
+        if clean_doi:
+            upw_base = "https://" + "api.unpaywall.org/v2/"
+            upw = self.clients.request_json(f"{upw_base}{urllib.parse.quote(clean_doi)}?email={urllib.parse.quote(getattr(self.clients, "mailto", "bibsort-research@gmail.com"))}") or {}
+            for loc in [upw.get("best_oa_location") or {}] + (upw.get("oa_locations") or []):
+                u = (loc.get("url_for_pdf") or "").strip()
+                if u.startswith("http") and u not in candidates:
+                    candidates.append(u)
+            s2_list = self.clients.fetch_s2_batch([clean_doi])
+            if s2_list:
+                u = ((s2_list[0].get("openAccessPdf") or {}).get("url") or "").strip()
+                if u.startswith("http") and u not in candidates:
+                    candidates.append(u)
+
+        for pdf_url in candidates[:6]:
+            try:
+                req = urllib.request.Request(pdf_url, headers={"User-Agent": "Mozilla/5.0 (BibSort/2.0; OpenAccess Reader)", "Accept": "application/pdf,*/*"})
+                import ssl
+                ctx = ssl._create_unverified_context()
+                with urllib.request.urlopen(req, timeout=16, context=ctx) as resp:
+                    ctype = (resp.headers.get("Content-Type") or "").lower()
+                    raw = resp.read(22_000_000)
+                if not raw.startswith(b"%PDF") and "pdf" not in ctype:
+                    continue
+                from pathlib import Path
+                pdfs_dir = Path(bundle_dir) / "pdfs"
+                pdfs_dir.mkdir(parents=True, exist_ok=True)
+                safe_name = re.sub(r"[^a-zA-Z0-9._-]+", "_", f"{source_id}.pdf")
+                (pdfs_dir / safe_name).write_bytes(raw)
+                row_cur = db.conn.execute("SELECT strata_manifest_json FROM sources WHERE id = ?", (source_id,)).fetchone()
+                man = json.loads(row_cur["strata_manifest_json"] or "{}") if (row_cur and row_cur["strata_manifest_json"]) else {}
+                atts = list(man.get("attachments") or [])
+                if not any(a.get("stored_name") == safe_name for a in atts):
+                    atts.append({"stored_name": safe_name, "display_name": safe_name})
+                man["attachments"] = atts
+                with db._tx():
+                    db.conn.execute("UPDATE sources SET pdf_filename = ?, strata_manifest_json = ? WHERE id = ?", (safe_name, json.dumps(man), source_id))
+                db.set_source_tag(source_id, "#Meta:Open_Access", origin="enrichment", is_active=True)
+                db.set_source_tag(source_id, "#Meta:Attachments", origin="enrichment", is_active=True)
+                print(f"[ENRICH OA PDF] Downloaded full-text PDF -> {safe_name}")
+                return safe_name
+            except Exception as exc:
+                print(f"[ENRICH OA PDF SKIP] {pdf_url} -> {exc}")
+        return ""
+
+    def check_retractions_batch(self, db: ProjectDatabase, target_ids: set[str] | None = None) -> dict:
+        rows = db.conn.execute("SELECT id, title, doi FROM sources").fetchall()
+        doi_map: dict[str, list[dict]] = {}
+        for r in rows:
+            if target_ids is not None and r["id"] not in target_ids:
+                continue
+            d = re.sub(r"^https?://(dx\.)?doi\.org/", "", (r["doi"] or "").strip(), flags=re.I).lower()
+            if d:
+                doi_map.setdefault(d, []).append(dict(r))
+
+        retracted_records: list[dict] = []
+        dois = list(doi_map.keys())
+        oa_works = "https://" + "api.openalex.org/works"
+        for i in range(0, len(dois), 40):
+            chunk = dois[i : i + 40]
+            filter_val = "|".join(("https://doi.org" + "/" + urllib.parse.quote(d)) for d in chunk)
+            url = f"{oa_works}?filter=doi:{filter_val}&per-page=50&select=doi,is_retracted,open_access,updated_date"
+            data = self.clients.request_json(url) or {}
+            for w in data.get("results") or []:
+                w_doi = re.sub(r"^https?://(dx\.)?doi\.org/", "", (w.get("doi") or "").strip(), flags=re.I).lower()
+                if (w.get("open_access") or {}).get("is_oa"):
+                    for src in doi_map.get(w_doi, []):
+                        db.set_source_tag(src["id"], "#Meta:Open_Access", origin="enrichment", is_active=True)
+                if not w.get("is_retracted"):
+                    continue
+                rev_date = str(w.get("updated_date") or "")[:10]
+                for src in doi_map.get(w_doi, []):
+                    db.set_source_tag(src["id"], "#Meta:Retracted", origin="enrichment", is_active=True)
+                    retracted_records.append({"id": src["id"], "title": src["title"], "doi": w_doi, "date": rev_date})
+
+        if retracted_records:
+            print(f"[ENRICH RETRACTION] Flagged {len(retracted_records)} retracted source(s)!")
+        return {"retracted_count": len(retracted_records), "retracted_sources": retracted_records}
+    def enrich_single_source(self, db: ProjectDatabase, source_id: str, bundle_dir=None) -> dict:
+        row = db.conn.execute("SELECT * FROM sources WHERE id = ?", (source_id,)).fetchone()
+        if not row:
+            raise ValueError(f"Source '{source_id}' not found")
+        src = dict(row)
+        hydrated = self.hydrate_metadata(
+            doi=src.get("doi") or "",
+            title=src.get("title") or "",
+            authors=src.get("authors") or "",
+            year=str(src.get("year") or ""),
+            abstract=src.get("abstract") or "",
+            citation_count=int(src.get("citation_count") or 0),
+        )
+        db.upsert_source({
+            "id": source_id,
+            "cite_key": src.get("cite_key") or source_id,
+            "title": hydrated["title"],
+            "authors": hydrated["authors"],
+            "year": hydrated["year"],
+            "doi": hydrated["doi"],
+            "abstract": hydrated["abstract"],
+            "citation_count": hydrated["citation_count"],
+        })
+
+        # Link any directed citations to/from other library papers
+        all_rows = db.conn.execute("SELECT id, doi, title FROM sources").fetchall()
+        doi_to_id = {r["doi"].lower().strip(): r["id"] for r in all_rows if r["doi"]}
+        title_to_id = {self._norm_title(r["title"]): r["id"] for r in all_rows if r["title"]}
+        linked = 0
+        if hydrated["doi"]:
+            c_pool: dict = {}
+            refs = self.clients.fetch_references_for_doi(hydrated["doi"])
+            cites = self.clients.fetch_citing_works_for_doi(hydrated["doi"])
+            linked += self._ingest_s2_links(db, source_id, refs, True, doi_to_id, title_to_id, c_pool)
+            linked += self._ingest_s2_links(db, source_id, cites, False, doi_to_id, title_to_id, c_pool)
+
+        pdf_fetched = ""
+        if (src.get("pdf_filename") or "").strip():
+            db.set_source_tag(source_id, "#Meta:Open_Access", origin="enrichment", is_active=True)
+        if not (src.get("pdf_filename") or "").strip() and db.get_setting("auto_fetch_oa_pdfs", True) is not False:
+            pdf_fetched = self.fetch_open_access_pdf(db, source_id, hydrated["doi"], hydrated["title"], bundle_dir=bundle_dir)
+            if pdf_fetched:
+                from services.nlp.claim_provenance import ClaimProvenanceService
+                row_after = dict(db.conn.execute("SELECT * FROM sources WHERE id = ?", (source_id,)).fetchone())
+                claims = ClaimProvenanceService.extract_claims_from_source(row_after, bundle_dir=bundle_dir)
+                if claims:
+                    db.replace_source_claims(source_id, claims, replace_origin=True)
+                if ClaimProvenanceService.is_empirical_source(row_after):
+                    ev_rows = ClaimProvenanceService.extract_structured_evidence(row_after, db=db, bundle_dir=bundle_dir)
+                    manifest = json.loads(row_after.get("strata_manifest_json") or "{}") if row_after.get("strata_manifest_json") else {}
+                    manifest["evidence_rows"] = ev_rows
+                    db.save_strata_manifest(source_id, manifest)
+                    db.set_source_tag(source_id, "#Meta:Empirical_Evidence", origin="enrichment", is_active=True)
+        ret_res = self.check_retractions_batch(db, target_ids={source_id})
+        return {
+            "source_id": source_id,
+            "hydrated": hydrated,
+            "linked_citations": linked,
+            "retracted": ret_res["retracted_count"] > 0, "pdf_fetched": pdf_fetched,
+        }
+
+    def enrich_project(self, db: ProjectDatabase, apply_taxonomy_tags: bool = True, bundle_dir=None, fetch_oa_pdfs: bool | None = None) -> dict:
         sources = db.conn.execute("SELECT * FROM sources").fetchall()
         print(f"[ENRICH] Starting online enrichment across {len(sources)} sources...")
 
@@ -267,11 +424,23 @@ class OnlineEnrichmentService:
         edges_after = db.conn.execute("SELECT COUNT(*) FROM edges WHERE is_directed_citation = 1").fetchone()[0]
         linked_citations = max(0, edges_after - edges_before)
         print(f"[ENRICH] Complete: updated={updated_count}, new_edges={linked_citations} (total_edges={edges_after}), suggestions={len(sorted_cands)}")
+        ret_scan = self.check_retractions_batch(db)
+        pdfs_downloaded = 0
+        should_fetch_pdfs = (db.get_setting("auto_fetch_oa_pdfs", True) is not False) if fetch_oa_pdfs is None else bool(fetch_oa_pdfs)
+        if bundle_dir and should_fetch_pdfs:
+            oa_missing = db.conn.execute(
+                "SELECT s.id, s.title, s.doi FROM sources s JOIN source_tags t ON t.source_id = s.id WHERE t.tag = '#Meta:Open_Access' AND t.is_active = 1 AND (s.pdf_filename IS NULL OR s.pdf_filename = '')"
+            ).fetchall()
+            for r_oa in oa_missing:
+                if self.fetch_open_access_pdf(db, r_oa["id"], r_oa["doi"], r_oa["title"], bundle_dir=bundle_dir):
+                    pdfs_downloaded += 1
         return {
             "records_enriched": updated_count,
             "healing_suggestions": healing_suggestions,
             "directed_citations_linked": linked_citations,
             "hydrated_suggestions": sorted_cands,
+            "retracted_count": ret_scan["retracted_count"], "pdfs_downloaded": pdfs_downloaded, "pdfs_downloaded": pdfs_downloaded,
+            "retracted_sources": ret_scan["retracted_sources"],
         }
 
     def _ingest_s2_links(
@@ -280,6 +449,10 @@ class OnlineEnrichmentService:
     ) -> int:
         linked = 0
         for item in items:
+            if isinstance(item, str):
+                item = {"title": f"DOI: {item}", "externalIds": {"DOI": item}}
+            if not isinstance(item, dict):
+                continue
             title = (item.get("title") or "").strip()
             if not title:
                 continue
@@ -292,7 +465,7 @@ class OnlineEnrichmentService:
                 linked += 1
             else:
                 key = doi or item.get("paperId") or self._norm_title(title)
-                authors = "; ".join(a.get("name", "") for a in (item.get("authors") or [])[:4] if a.get("name"))
+                raw_auths = item.get("authors") or []; authors = raw_auths if isinstance(raw_auths, str) else "; ".join((a if isinstance(a, str) else a.get("name", "")) for a in raw_auths[:4] if (a if isinstance(a, str) else a.get("name")))
                 cand = candidate_pool.setdefault(key, {
                     "title": title,
                     "authors": authors or "Unknown",
@@ -309,6 +482,26 @@ class OnlineEnrichmentService:
                 cand["citation_count"] = max(cand.get("citation_count", 0), int(item.get("citationCount") or 0))
                 cand["score"] += 2 if is_outgoing else 1
         return linked
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

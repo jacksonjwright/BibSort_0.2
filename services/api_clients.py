@@ -291,3 +291,57 @@ class ScholarlyAPIClients:
         return out
 
 
+
+    @staticmethod
+    def _reconstruct_abstract(inv_idx: dict | None) -> str:
+        if not isinstance(inv_idx, dict) or not inv_idx:
+            return ""
+        pos_map = {int(pos): word for word, idxs in inv_idx.items() for pos in (idxs or [])}
+        return " ".join(pos_map[i] for i in sorted(pos_map))
+
+    def search_literature(self, query: str, year_from: int | None = None, year_to: int | None = None, open_access_only: bool = False, limit: int = 20) -> dict:
+        q = (query or "").strip()
+        if not q:
+            return {"query": "", "total_found": 0, "results": []}
+        filters = []
+        if year_from:
+            filters.append(f"from_publication_date:{int(year_from)}-01-01")
+        if year_to:
+            filters.append(f"to_publication_date:{int(year_to)}-12-31")
+        if open_access_only:
+            filters.append("is_oa:true")
+        params = {
+            "search": q,
+            "per-page": min(max(int(limit), 1), 40),
+            "select": "id,doi,title,publication_year,authorships,cited_by_count,type,is_retracted,open_access,abstract_inverted_index,primary_location",
+        }
+        if filters:
+            params["filter"] = ",".join(filters)
+        url = "https://" + f"api.openalex.org/works?{urllib.parse.urlencode(params)}"
+        raw = self.request_json(url) or {}
+        results = []
+        for w in raw.get("results") or []:
+            title = re.sub(r"<[^>]+>", "", str(w.get("title") or "")).strip()
+            if not title:
+                continue
+            doi = re.sub(r"^https?://(dx\.)?doi\.org/", "", str(w.get("doi") or ""), flags=re.I).strip()
+            authors = "; ".join((a.get("author") or {}).get("display_name", "") for a in (w.get("authorships") or [])[:8] if (a.get("author") or {}).get("display_name")) or "Unknown"
+            oa = w.get("open_access") or {}
+            oa_url = (oa.get("oa_url") or "").strip()
+            abstract = self._reconstruct_abstract(w.get("abstract_inverted_index"))
+            results.append({
+                "openalex_id": str(w.get("id") or "").split("/")[-1],
+                "doi": doi,
+                "title": title,
+                "authors": authors,
+                "year": str(w.get("publication_year") or ""),
+                "venue": ((w.get("primary_location") or {}).get("source") or {}).get("display_name") or "",
+                "work_type": str(w.get("type") or "article"),
+                "citation_count": int(w.get("cited_by_count") or 0),
+                "is_retracted": bool(w.get("is_retracted", False)),
+                "is_open_access": bool(oa.get("is_oa", False)),
+                "oa_url": oa_url,
+                "abstract": abstract,
+                "evidence_depth": "open_access_link" if oa_url else ("abstract_only" if abstract else "metadata_only"),
+            })
+        return {"query": q, "total_found": int((raw.get("meta") or {}).get("count") or len(results)), "results": results}

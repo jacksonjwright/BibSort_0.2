@@ -1,4 +1,4 @@
-﻿import json
+import json
 import math
 import re
 from core.database import ProjectDatabase
@@ -104,10 +104,32 @@ class GraphBuilderService:
         for tr in tag_rows:
             tag_str = tr["tag"]
             all_tree_tags.add(tag_str)
-            if True:
-                source_tags.setdefault(tr["source_id"], []).append(
-                    {"tag": tag_str, "origin": tr["origin"]}
-                )
+            source_tags.setdefault(tr["source_id"], []).append(
+                {"tag": tag_str, "origin": tr["origin"]}
+            )
+
+        # Ensure every #Subject:/#Domain:/#Method:/#Custom: tag has a distinct palette color on load
+        domain_tags = sorted(t for t in all_tree_tags if t.startswith(("#Subject:", "#Domain:", "#Method:", "#Custom:")))
+        collapsed_pal = len({palette[t] for t in domain_tags if t in palette}) < min(6, len(domain_tags))
+        if collapsed_pal:
+            palette = {k: v for k, v in palette.items() if k not in domain_tags}
+        missing_pal_tags = [t for t in domain_tags if t not in palette]
+        if missing_pal_tags:
+            spectrum = [
+                "#38bdf8", "#a855f7", "#10b981", "#f59e0b", "#f43f5e",
+                "#06b6d4", "#8b5cf6", "#22c55e", "#eab308", "#ec4899",
+                "#6366f1", "#14b8a6", "#f97316", "#84cc16", "#e879f9",
+            ]
+            used_colors = set(palette.values())
+            with db._tx():
+                for idx, mtag in enumerate(missing_pal_tags):
+                    chosen = next((c for c in spectrum if c not in used_colors), spectrum[idx % len(spectrum)])
+                    palette[mtag] = chosen
+                    used_colors.add(chosen)
+                    db.conn.execute(
+                        "INSERT OR REPLACE INTO ontology_palette (domain_tag, color_hex) VALUES (?, ?)",
+                        (mtag, chosen),
+                    )
 
         stored_edges = {}
         local_in_degree: dict[str, int] = {}
@@ -151,7 +173,10 @@ class GraphBuilderService:
 
         for idx, s in enumerate(sources):
             sid = s["id"]
-            t_objs = [{"tag": "#Meta:Attachments" if t["tag"] == "#Meta:PDF_Available" else t["tag"], "origin": t["origin"]} for t in source_tags.get(sid, [])]
+            t_objs = [{"tag": "#Meta:Attachments" if t["tag"] == "#Meta:PDF_Available" else t["tag"], "origin": t["origin"]} for t in source_tags.get(sid, []) if t["tag"] not in ("#Meta:Has_PDF", "#Meta:No_PDF")]
+            _man = json.loads(s["strata_manifest_json"]) if s["strata_manifest_json"] else {}
+            if (s["pdf_filename"] or (_man.get("attachments") or [])) and not any(x["tag"] == "#Meta:Attachments" for x in t_objs):
+                t_objs.append({"tag": "#Meta:Attachments", "origin": "system"})
             if claims_counts.get(sid, 0) > 0:
                 t_objs.append({"tag": "#Meta:Provenance:Catalogued_Claims", "origin": "provenance"})
                 all_tree_tags.add("#Meta:Provenance:Catalogued_Claims")
@@ -287,6 +312,11 @@ class GraphBuilderService:
             "stance_rationale": (rec or {}).get("stance_rationale", ""),
             "is_anchor_edge": False,
         }
+
+
+
+
+
 
 
 

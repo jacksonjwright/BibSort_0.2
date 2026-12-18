@@ -1,4 +1,4 @@
-﻿window._uiClickDebounceMap = new Map();
+window._uiClickDebounceMap = new Map();
 window.guardSingleClick = function (key, windowMs = 260) {
   const now = performance.now();
   const last = window._uiClickDebounceMap.get(key) || 0;
@@ -39,30 +39,50 @@ window.guardSingleClick = function (key, windowMs = 260) {
 })();
 window._lastSuggestions = [];
 
-function showToast(msg, durationMs = 3500) {
-  const el = document.getElementById("status-toast");
-  if (!el) return;
-  clearInterval(window._toastDotsTimer);
-  el.textContent = msg;
-  el.classList.remove("hidden");
-  clearTimeout(window._toastTimer);
-  window._toastTimer = setTimeout(() => el.classList.add("hidden"), durationMs);
-}
+function showToast(m, d, o) { if (window._hudToast) window._hudToast(m, d, o); }
+function showLoadingToast(m) { if (window._hudLoading) window._hudLoading(m); }
+window._uiClickDebounceMap = new Map();
+window.guardSingleClick = function (key, windowMs = 260) {
+  const now = performance.now();
+  const last = window._uiClickDebounceMap.get(key) || 0;
+  if (now - last < windowMs) return false;
+  window._uiClickDebounceMap.set(key, now);
+  return true;
+};
 
-function showLoadingToast(baseMsg) {
-  const el = document.getElementById("status-toast");
-  if (!el) return;
-  clearTimeout(window._toastTimer);
-  clearInterval(window._toastDotsTimer);
-  const cleanBase = String(baseMsg || "Working").replace(/\.+$/, "").trim();
-  let step = 1;
-  el.textContent = `${cleanBase} .`;
-  el.classList.remove("hidden");
-  window._toastDotsTimer = setInterval(() => {
-    step = (step % 3) + 1;
-    el.textContent = `${cleanBase} ${Array(step).fill(".").join(" ")}`;
-  }, 360);
-}
+// Global capture-phase duplicate-event guard: blocks accidental double-fire clicks/changes
+// on the exact same UI element within 260ms across buttons, labels, dropdowns, and cards.
+(function installGlobalClickDeduplicator() {
+  if (window._globalClickDedupInstalled) return;
+  window._globalClickDedupInstalled = true;
+  let lastX = -999;
+  let lastY = -999;
+  let lastTs = 0;
+
+  document.addEventListener("click", (e) => {
+    const raw = e.target;
+    if (!raw || !raw.closest) return;
+    // Never interfere with native <select> dropdowns, range sliders, or text inputs
+    if (raw.closest("select") || (raw.tagName === "INPUT" && (raw.type === "range" || raw.type === "text" || raw.type === "search" || raw.type === "number"))) {
+      return;
+    }
+    const target = raw.closest("button, a, label, summary, .floating-cluster-label, .edge-stance-card, [onclick]");
+    if (!target) return;
+    const now = performance.now();
+    const sameSpot = Math.abs((e.clientX || 0) - lastX) <= 6 && Math.abs((e.clientY || 0) - lastY) <= 6;
+    if (sameSpot && (now - lastTs) < 250) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      return;
+    }
+    lastX = e.clientX || 0;
+    lastY = e.clientY || 0;
+    lastTs = now;
+  }, true);
+})();
+window._lastSuggestions = [];
+
+
 
 window._topModalZ = 1200;
 
@@ -300,40 +320,79 @@ window.deleteSourceRecord = async function (sourceId, label = "") {
   }
 };
 (function initDraggableProjectModal() {
-  document.addEventListener("DOMContentLoaded", () => {
-    const modal = document.getElementById("project-modal");
-    const card = modal?.querySelector(".modal-card");
-    const hdr = card?.querySelector(".modal-header");
-    if (!modal || !card || !hdr) return;
-    hdr.style.cursor = "move";
-    hdr.style.userSelect = "none";
-    let dragging = false, startX = 0, startY = 0, curX = 0, curY = 0;
+  function getViewportCenterOffset() {
+    const sb = document.getElementById("right-sidebar");
+    const fb = document.getElementById("filter-bar");
+    const vw = window.innerWidth;
+    const sbRect = sb ? sb.getBoundingClientRect() : null;
+    const fbRect = fb ? fb.getBoundingClientRect() : null;
+    const occludedRight = (sbRect && sbRect.width > 10 && sbRect.left < vw) ? Math.max(0, vw - sbRect.left) : 0;
+    const occludedLeft = 44;
+    const occludedTop = (fbRect && fbRect.height > 10 && fbRect.bottom > 0) ? Math.max(0, fbRect.bottom) : 44;
+    return {
+      x: Math.round((occludedLeft - occludedRight) / 2),
+      y: Math.round(occludedTop / 2),
+    };
+  }
 
-    hdr.addEventListener("mousedown", (e) => {
-      if (e.target.closest("button, input, select")) return;
-      dragging = true;
-      startX = e.clientX - curX;
-      startY = e.clientY - curY;
-      document.body.style.userSelect = "none";
+  document.addEventListener("DOMContentLoaded", () => {
+    const modalIds = ["project-modal", "export-modal"];
+    const stateMap = new Map();
+
+    modalIds.forEach((mId) => {
+      const modal = document.getElementById(mId);
+      const card = modal?.querySelector(".modal-card");
+      const hdr = card?.querySelector(".modal-header");
+      if (!modal || !card || !hdr) return;
+
+      hdr.style.cursor = "move";
+      hdr.style.userSelect = "none";
+      const st = { dragging: false, startX: 0, startY: 0, curX: 0, curY: 0, card };
+      stateMap.set(mId, st);
+
+      const applyCenter = () => {
+        const off = getViewportCenterOffset();
+        st.curX = off.x;
+        st.curY = off.y;
+        card.style.transform = `translate(${st.curX}px, ${st.curY}px)`;
+      };
+      if (!modal.classList.contains("hidden")) applyCenter();
+
+      hdr.addEventListener("mousedown", (e) => {
+        if (e.target.closest("button, input, select")) return;
+        st.dragging = true;
+        st.startX = e.clientX - st.curX;
+        st.startY = e.clientY - st.curY;
+        document.body.style.userSelect = "none";
+      });
+      window.addEventListener("mousemove", (e) => {
+        if (!st.dragging) return;
+        st.curX = e.clientX - st.startX;
+        st.curY = e.clientY - st.startY;
+        card.style.transform = `translate(${st.curX}px, ${st.curY}px)`;
+      });
+      window.addEventListener("mouseup", () => {
+        if (st.dragging) {
+          st.dragging = false;
+          document.body.style.userSelect = "";
+        }
+      });
     });
-    window.addEventListener("mousemove", (e) => {
-      if (!dragging) return;
-      curX = e.clientX - startX;
-      curY = e.clientY - startY;
-      card.style.transform = `translate(${curX}px, ${curY}px)`;
-    });
-    window.addEventListener("mouseup", () => {
-      if (dragging) {
-        dragging = false;
-        document.body.style.userSelect = "";
-      }
-    });
+
     const origOpenModal = window.openModal;
     if (typeof origOpenModal === "function") {
       window.openModal = function (id) {
-        if (id === "project-modal") { curX = 0; curY = 0; card.style.transform = ""; }
-        return origOpenModal.apply(this, arguments);
+        const res = origOpenModal.apply(this, arguments);
+        const st = stateMap.get(id);
+        if (st) {
+          const off = getViewportCenterOffset();
+          st.curX = off.x;
+          st.curY = off.y;
+          st.card.style.transform = `translate(${st.curX}px, ${st.curY}px)`;
+        }
+        return res;
       };
     }
   });
 })();
+

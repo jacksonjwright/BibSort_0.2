@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en" data-theme="hm-10">
 <head>
   <meta charset="UTF-8" />
@@ -8,11 +8,11 @@
   <link rel="preconnect" href="https://gstatic.com" crossorigin />
   <link href="https://googleapis.com" rel="stylesheet" />
   <script src="/static/js/vendor/vis-network.min.js"></script>
-  <link rel="stylesheet" href="/static/css/style.css?v=448" />
-  <link rel="stylesheet" href="/static/css/components.css?v=448" />
-  <link rel="stylesheet" href="/static/css/skins/hifi_skin.css?v=448" />
-  <link rel="stylesheet" href="/static/css/skins/papercraft_skin.css?v=448" />
-  <link rel="stylesheet" href="/static/css/layout_dock.css?v=448" />
+  <link rel="stylesheet" href="/static/css/style.css?v=533" />
+  <link rel="stylesheet" href="/static/css/components.css?v=533" />
+  <link rel="stylesheet" href="/static/css/skins/hifi_skin.css?v=533" />
+  <link rel="stylesheet" href="/static/css/skins/papercraft_skin.css?v=533" />
+  <link rel="stylesheet" href="/static/css/layout_dock.css?v=533" />
 <script>
     (function () {
       var t = localStorage.getItem("bibsort_theme") || "atlas-01";
@@ -43,12 +43,12 @@
           <div class="slider-cell"><div class="slider-meta"><span>Dampen</span><span id="val-damping">0.55</span></div><input type="range" id="physics-damping" min="10" max="100" value="55" step="5" oninput="adjustNetworkPhysicsRuntime()" /></div>
         </div>
 
-        <div class="bar-group" id="history-right-group" style="display:inline-flex;align-items:center;position:relative;flex-shrink:0;">
-          <span id="undo-redo-group" style="display:inline-flex;align-items:stretch;border-radius:4px;overflow:hidden;border:1px solid var(--border-hard);">
-            <button class="btn btn-outline" id="btn-undo" onclick="performUndo()" title="Undo last edit (Ctrl+Z)" style="width:28px;height:28px;min-width:28px;padding:0;border:none;border-right:1px solid var(--border-dim);border-radius:0;display:inline-flex;align-items:center;justify-content:center;" disabled><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="5.5 3.5 2.5 6.5 5.5 9.5"/><path d="M2.5 6.5h6.5a4.5 4.5 0 1 1 0 9H6.5"/></svg></button>
-            <button class="btn btn-outline" id="btn-redo" onclick="performRedo()" title="Redo last edit (Ctrl+Y)" style="width:28px;height:28px;min-width:28px;padding:0;border:none;border-right:1px solid var(--border-dim);border-radius:0;display:inline-flex;align-items:center;justify-content:center;" disabled><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="10.5 3.5 13.5 6.5 10.5 9.5"/><path d="M13.5 6.5H7a4.5 4.5 0 1 0 0 9h2.5"/></svg></button>
-            <button class="btn btn-outline" id="btn-history-menu" onclick="toggleActionHistoryDropdown(event)" title="Action History" style="width:28px;height:28px;min-width:28px;padding:0;border:none;border-radius:0;display:inline-flex;align-items:center;justify-content:center;font-size:10px;">▾</button>
+        <div class="bar-group" id="history-right-group" style="display:inline-flex;align-items:center;gap:6px;position:relative;flex-shrink:0;border:none;background:transparent;padding:0;box-shadow:none;">
+          <span id="undo-redo-group" style="display:inline-flex;align-items:center;border-radius:5px;overflow:hidden;border:1px solid var(--paper-hairline, var(--border-dim));background:transparent;">
+            <button type="button" id="btn-undo" onclick="performUndo()" title="Undo last edit (Ctrl+Z)" style="width:28px;height:28px;padding:0;border:none;border-right:1px solid var(--paper-hairline, var(--border-dim));border-radius:0;background:transparent;color:var(--text-muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;" disabled><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="5.5 3.5 2.5 6.5 5.5 9.5"/><path d="M2.5 6.5h6.5a4.5 4.5 0 1 1 0 9H6.5"/></svg></button>
+            <button type="button" id="btn-redo" onclick="performRedo()" title="Redo last edit (Ctrl+Y)" style="width:28px;height:28px;padding:0;border:none;border-radius:0;background:transparent;color:var(--text-muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;" disabled><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="10.5 3.5 13.5 6.5 10.5 9.5"/><path d="M13.5 6.5H7a4.5 4.5 0 1 0 0 9h2.5"/></svg></button>
           </span>
+          <button type="button" id="btn-history-menu" onclick="toggleActionHistoryDropdown(event)" title="Action History" style="width:28px;height:28px;padding:0;border-radius:5px;border:1px solid var(--paper-hairline, var(--border-dim));background:transparent;color:var(--text-muted);display:inline-flex;align-items:center;justify-content:center;font-size:10px;cursor:pointer;">▾</button>
           <div id="action-history-popover" class="hidden" style="position:absolute;top:calc(100% + 6px);right:0;z-index:1200;width:270px;max-height:320px;overflow-y:auto;background:var(--bg-panel);border:1px solid var(--border-hard);border-radius:4px;box-shadow:0 8px 24px rgba(0,0,0,0.45);padding:6px;font-size:11px;"></div>
         </div>
       </div>
@@ -152,8 +152,8 @@
       <div id="settings-tab-display" class="modal-body">
         <label class="field-label">Interface Style</label>
         <select id="settings-ui-skin" onchange="applyUiSkin(this.value)">
-          <option value="papercraft" selected>Clean Papercraft (Archival Cardstock)</option>
-          <option value="cartographic">Liquid Glass (Optical Specular &amp; Frosted)</option>
+          <option value="papercraft" selected>Cardstock</option>
+          <option value="cartographic">Glassware</option>
         </select>
 
         <label class="field-label">Visual Theme</label>
@@ -263,25 +263,20 @@
           <input type="checkbox" id="ont-preserve-custom" checked onchange="renderPipelineCircuit()" />
           <span>Preserve manual / custom tags when rebuilding</span>
         </label>
+        <label class="check-row" style="margin:0 0 8px 0;font-size:11px;">
+          <input type="checkbox" id="pipe-chk-oa-pdfs" checked />
+          <span>Auto-download &amp; digest free Open-Access PDFs during Online Sync</span>
+        </label>
 
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;">
-          <div>
-            <label class="field-label">GenAI Provider</label>
-            <select id="ont-llm-preset" onchange="onOntologyPresetChange()">
-              <option value="gemini" selected>Google Gemini</option>
-              <option value="openai">OpenAI</option>
-              <option value="ollama">Local Ollama (Offline)</option>
-            </select>
-          </div>
-          <div>
-            <label class="field-label">Model</label>
-            <select id="ont-llm-model"><option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite</option></select>
-          </div>
+        <div style="margin-top:10px;padding:7px 9px;background:var(--bg-elevated);border:1px solid var(--border-dim);border-radius:4px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <span id="ont-ai-sync-label" style="font-size:11px;"><span class="muted">○ Offline (No AI provider active)</span></span>
+          <button type="button" class="btn btn-sm btn-outline" onclick="event.stopPropagation();toggleTopbarApiPopover(true)" style="font-size:10.5px;padding:2px 8px;">Configure AI ↗</button>
         </div>
-        <input type="hidden" id="ont-llm-url" value="https://googleapis.com" />
-        <div id="ont-key-row">
-          <label class="field-label">API Key</label>
-          <input type="password" id="ont-llm-key" oninput="renderPipelineCircuit()" placeholder="Paste your API key..." />
+        <div style="display:none;">
+          <select id="ont-llm-preset"><option value="gemini" selected>gemini</option><option value="openai">openai</option><option value="ollama">ollama</option></select>
+          <select id="ont-llm-model"><option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option></select>
+          <input type="hidden" id="ont-llm-url" value="https://googleapis.com" />
+          <input type="password" id="ont-llm-key" />
         </div>
 
         <div style="display:flex;gap:8px;margin-top:14px;align-items:center;position:relative;">
@@ -336,6 +331,72 @@
     </div>
   </div>
 
+  <!-- MODAL 5: Literature Search & Cited Q&A (Dockable) -->
+  <div id="discovery-modal" class="modal-backdrop hidden">
+    <div class="modal-card modal-sm" style="display:flex;flex-direction:column;">
+      <div class="modal-header">
+        <h3><span style="font-weight:700;">Research</span> <span class="muted" style="font-weight:400;font-size:12px;margin-left:6px;">Find Papers &amp; Ask Library</span></h3>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;flex:1 1 auto;min-height:0;overflow:hidden;">
+        <div style="display:flex;gap:6px;margin-bottom:8px;flex-shrink:0;">
+          <button type="button" id="disc-tab-search" class="btn btn-sm btn-primary" style="flex:1;" onclick="switchDiscoveryTab('search')">Find Papers</button>
+          <button type="button" id="disc-tab-ask" class="btn btn-sm btn-outline" style="flex:1;" onclick="switchDiscoveryTab('ask')">AI Synthesis</button>
+        </div>
+        <div id="disc-pane-search" style="display:flex;flex-direction:column;flex:1 1 auto;min-height:0;">
+          <div class="muted" style="font-size:11px;margin-bottom:6px;flex-shrink:0;">Search 250M+ scholarly papers by topic or keyword to add to your graph.</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;flex-shrink:0;">
+            <input type="text" id="disc-search-q" autocomplete="off" placeholder="Enter topic or keywords..." style="flex:1 1 180px;" onkeydown="if(event.key==='Enter')runDiscoverySearch()" />
+            <input type="number" id="disc-year-from" placeholder="From" style="width:66px;" />
+            <input type="number" id="disc-year-to" placeholder="To" style="width:66px;" />
+            <label class="check-row" title="Only show Open Access papers with free full-text PDFs" style="margin:0;font-size:11px;white-space:nowrap;"><input type="checkbox" id="disc-oa-only" /> <span>Free PDF Only</span></label>
+            <button type="button" class="btn btn-primary btn-sm" onclick="runDiscoverySearch()">Search</button>
+          </div>
+          <div id="disc-screen-bar" style="display:flex;flex-direction:column;gap:5px;margin-bottom:8px;padding:6px 8px;background:var(--bg-elevated);border:1px solid var(--border-dim);border-radius:4px;flex-shrink:0;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <span class="muted" style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;">Screening Rules</span>
+              <div style="display:flex;gap:5px;align-items:center;">
+                <button type="button" class="btn btn-sm btn-outline" style="font-size:10.5px;padding:1px 7px;" onclick="addScreenRuleBlock('INCLUDE')">+ Add Block</button>
+                <button type="button" id="btn-disc-screen" class="btn btn-sm btn-outline" style="font-size:10.5px;padding:1px 8px;" onclick="runDiscoveryScreening()">Screen</button>
+                <button type="button" id="btn-disc-add-kept" class="btn btn-sm btn-primary hidden" style="font-size:10.5px;padding:1px 8px;" onclick="addAllKeptDiscoveryHits()">+ Add Kept</button>
+              </div>
+            </div>
+            <div id="disc-screen-blocks-host" style="display:flex;flex-direction:column;gap:4px;"></div>
+          </div>
+          <div id="disc-search-meta" class="muted" style="font-size:11px;margin-bottom:6px;flex-shrink:0;"></div>
+          <div id="disc-search-results" style="flex:1 1 auto;min-height:0;overflow-y:auto;max-height:none;display:flex;flex-direction:column;gap:6px;padding-right:2px;"></div>
+        </div>
+        <div id="disc-pane-ask" class="hidden" style="display:flex;flex-direction:column;flex:1 1 auto;min-height:0;">
+          <div class="muted" style="font-size:11px;margin-bottom:6px;flex-shrink:0;">AI synthesis &amp; quote verification across your loaded PDFs and/or live OpenAlex results.</div>
+          <div style="display:flex;flex-direction:column;gap:7px;margin-bottom:8px;flex-shrink:0;">
+            <textarea id="disc-ask-q" rows="3" autocomplete="off" placeholder="Ask a detailed research question, compare conflicting findings, or synthesize evidence across papers..." style="width:100%;min-height:68px;resize:vertical;padding:8px 10px;font-size:12px;line-height:1.45;" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();runDiscoveryAsk();}"></textarea>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <div style="display:inline-flex;align-items:center;gap:6px;position:relative;">
+                <span class="muted" style="font-size:11px;font-weight:600;">Source:</span>
+                <button type="button" id="disc-ask-scope-btn" class="btn btn-sm btn-outline" style="min-width:170px;display:inline-flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 8px;font-size:11px;" onclick="event.stopPropagation();document.getElementById('disc-ask-scope-menu')?.classList.toggle('hidden');">
+                  <span id="disc-ask-scope-label">Active Project</span>
+                  <span style="font-size:9px;opacity:0.75;">▾</span>
+                </button>
+                <div id="disc-ask-scope-menu" class="hidden" onclick="event.stopPropagation()" style="position:absolute;left:48px;top:calc(100% + 4px);min-width:185px;z-index:60;background:var(--bg-panel);border:1px solid var(--border-hard);border-radius:4px;box-shadow:0 8px 24px rgba(0,0,0,0.45);padding:5px;display:flex;flex-direction:column;gap:2px;">
+                  <label style="display:flex;align-items:center;justify-content:flex-start;gap:8px;padding:5px 8px;border-radius:3px;cursor:pointer;font-size:11px;color:var(--text-primary);white-space:nowrap;margin:0;" onmouseenter="this.style.background='var(--bg-elevated)'" onmouseleave="this.style.background='transparent'">
+                    <input type="checkbox" id="disc-scope-lib" checked onchange="syncDiscoveryAskScope(this)" style="width:13px;height:13px;flex:0 0 13px;margin:0;cursor:pointer;" />
+                    <span style="white-space:nowrap;">Active Project</span>
+                  </label>
+                  <label style="display:flex;align-items:center;justify-content:flex-start;gap:8px;padding:5px 8px;border-radius:3px;cursor:pointer;font-size:11px;color:var(--text-primary);white-space:nowrap;margin:0;" onmouseenter="this.style.background='var(--bg-elevated)'" onmouseleave="this.style.background='transparent'">
+                    <input type="checkbox" id="disc-scope-ext" onchange="syncDiscoveryAskScope(this)" style="width:13px;height:13px;flex:0 0 13px;margin:0;cursor:pointer;" />
+                    <span style="white-space:nowrap;">OpenAlex (250M+)</span>
+                  </label>
+                </div>
+              </div>
+              <button type="button" id="btn-disc-synthesize" class="btn btn-primary btn-sm" onclick="event.stopPropagation();runDiscoveryAsk()">Synthesize</button>
+            </div>
+          </div>
+          <div id="disc-ask-stats" class="muted" style="font-size:11px;margin-bottom:6px;flex-shrink:0;"></div>
+          <div id="disc-ask-answer" style="flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-right:2px;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL 4: Discovered Missing Papers Drawer -->
   <div id="suggestions-modal" class="modal-backdrop hidden">
     <div class="modal-card">
@@ -353,40 +414,130 @@
     </div>
   </div>
 
-  <script src="/static/js/core/visual_config.js?v=448"></script>
-  <script src="/static/js/core/theme_palettes.js?v=448"></script>
-  <script src="/static/js/core/theme_ui.js?v=448"></script>
-  <script src="/static/js/sidebar/tree_filter.js?v=448"></script>
-  <script src="/static/js/canvas/labels.js?v=448"></script>
-<script src="/static/js/canvas/domain_legend.js?v=448"></script>
-<script src="/static/js/canvas/camera_controls.js?v=448"></script>
-  <script src="/static/js/canvas/edge_styling.js?v=448"></script>
-  <script src="/static/js/canvas/filter.js?v=448"></script>
-  <script src="/static/js/sidebar/sidebar.js?v=448"></script>
-  <script src="/static/js/sidebar/sidebar_provenance.js?v=448"></script>
-  <script src="/static/js/sidebar/sidebar_nav_history.js?v=448"></script>
-  <script src="/static/js/sidebar/sidebar_tag_picker.js?v=448"></script>
-  <script src="/static/js/sidebar/sidebar_cluster_inspector.js?v=448"></script>
-  <script src="/static/js/sidebar/sidebar_edge_inspector.js?v=448"></script>
-  <script src="/static/js/canvas/screen_dither.js?v=448"></script>
-  <script src="/static/js/canvas/gpu_doorbell.js?v=448"></script>
-<script src="/static/js/canvas/dither_fx.js?v=448"></script>
-  <script src="/static/js/canvas/network_runtime.js?v=448"></script>
-  <script src="/static/js/modals/history_ui.js?v=448"></script>
-  <script src="/static/js/canvas/graph.js?v=448"></script>
-  <script src="/static/js/modals/projects_ui.js?v=448"></script>
-  <script src="/static/js/modals/pipeline_circuit.js?v=448"></script>
-  <script src="/static/js/core/skin_morph.js?v=448"></script>
-  <script src="/static/js/modals/settings_ui.js?v=448"></script>
-  <script src="/static/js/modals/pdf_drop.js?v=448"></script>
-  <script src="/static/js/sidebar/sidebar_resizer.js?v=448"></script>
-  <script src="/static/js/canvas/timeline.js?v=448"></script>
-  <script src="/static/js/core/surf_layers.js?v=448"></script>
-  <script src="/static/js/core/pdf_viewer.js?v=448"></script>
-  <script src="/static/js/core/panel_dock.js?v=448"></script>
-  <script src="/static/js/core/actions.js?v=448"></script>
+  <script src="/static/js/core/visual_config.js?v=533"></script>
+  <script src="/static/js/core/theme_palettes.js?v=533"></script>
+  <script src="/static/js/core/theme_ui.js?v=533"></script>
+  <script src="/static/js/sidebar/tree_filter.js?v=533"></script>
+  <script src="/static/js/canvas/labels.js?v=533"></script>
+<script src="/static/js/canvas/domain_legend.js?v=533"></script>
+<script src="/static/js/canvas/camera_controls.js?v=533"></script>
+  <script src="/static/js/canvas/edge_styling.js?v=533"></script>
+  <script src="/static/js/canvas/filter.js?v=533"></script>
+  <script src="/static/js/sidebar/sidebar.js?v=533"></script>
+  <script src="/static/js/sidebar/sidebar_evidence_table.js?v=533"></script>
+  <script src="/static/js/sidebar/sidebar_provenance.js?v=533"></script>
+  <script src="/static/js/sidebar/sidebar_nav_history.js?v=533"></script>
+  <script src="/static/js/sidebar/sidebar_tag_picker.js?v=533"></script>
+  <script src="/static/js/sidebar/sidebar_cluster_inspector.js?v=533"></script>
+  <script src="/static/js/sidebar/sidebar_edge_inspector.js?v=533"></script>
+  <script src="/static/js/canvas/screen_dither.js?v=533"></script>
+  <script src="/static/js/canvas/gpu_doorbell.js?v=533"></script>
+<script src="/static/js/canvas/dither_fx.js?v=533"></script>
+  <script src="/static/js/canvas/network_runtime.js?v=533"></script>
+  <script src="/static/js/modals/history_ui.js?v=533"></script>
+  <script src="/static/js/canvas/graph.js?v=533"></script>
+  <script src="/static/js/modals/projects_ui.js?v=533"></script>
+  <script src="/static/js/modals/pipeline_circuit.js?v=533"></script>
+  <script src="/static/js/core/skin_morph.js?v=533"></script>
+  <script src="/static/js/modals/settings_ui.js?v=533"></script>
+  <script src="/static/js/modals/pdf_drop.js?v=533"></script>
+  <script src="/static/js/sidebar/sidebar_resizer.js?v=533"></script>
+  <script src="/static/js/canvas/timeline.js?v=533"></script>
+  <script src="/static/js/core/surf_layers.js?v=533"></script>
+  <script src="/static/js/core/pdf_viewer.js?v=533"></script>
+  <script src="/static/js/core/panel_dock.js?v=533"></script>
+  <script src="/static/js/modals/discovery_ui.js?v=533"></script>
+  <script src="/static/js/core/api_status_bar.js?v=533"></script>
+  <script src="/static/js/core/notification_hud.js?v=533"></script>
+  <script src="/static/js/core/actions.js?v=533"></script>
 </body>
 </html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

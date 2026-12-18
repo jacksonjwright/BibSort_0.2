@@ -1,4 +1,4 @@
-﻿(function () {
+(function () {
   window._surfLayersState = { layers: [], activeLayerId: "root" };
   window._surfCandidateModalState = { sourceId: "", shortTitle: "", candidates: [], filterDir: "all", query: "" };
 
@@ -6,7 +6,7 @@
     const m = window.graphState?.metadata?.[sourceId];
     if (!m) return sourceId;
     const firstAuth = String(m.authors || "").split(";")[0].split(",")[0].trim() || "Paper";
-    return `${firstAuth}${m.year ? ` (${m.year})` : ""}`;
+    return `${firstAuth}${m.year ? `, ${m.year}` : ""}`;
   }
 
   window.getSurfAncestorChain = function (layerId) {
@@ -70,7 +70,7 @@
     siblings[swapIdx] = tmp;
     const orderMap = {};
     siblings.forEach((s, i) => { s.sortOrder = i; orderMap[s.id] = i; });
-    renderSurfBreadcrumbBar(); if (typeof window.bakeFrozenSurfUnderlay === "function") requestAnimationFrame(() => window.bakeFrozenSurfUnderlay());
+    renderSurfBreadcrumbBar(); if (typeof window.bakeFrozenSurfUnderlay === "function") requestAnimationFrame(() => window.bakeFrozenSurfUnderlay()); if (typeof buildOntologyTree === "function" && window.graphState?.all_tags) setTimeout(() => buildOntologyTree(window.graphState.all_tags), 40);
     await fetch("/api/sources/surf-layers/reorder", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -81,11 +81,11 @@
   window.triggerSurfLayerSettlePhase = function (durationMs = 1500) {
     clearTimeout(window._surfSettleTimer);
     window._surfEdgeSettleActive = true;
-    if (typeof executeCombinedFilter === "function") executeCombinedFilter();
+    if (typeof executeCombinedFilter === "function") executeCombinedFilter(); if (typeof buildOntologyTree === "function" && window.graphState?.all_tags) buildOntologyTree(window.graphState.all_tags);
     if (window.network) window._surfForceSim = true; window.network.startSimulation(); window.network.once("stabilizationIterationsDone", () => { window._surfForceSim = false; if (window.network && !window.activeDraggingAnchorId) window.network.stopSimulation(); });
     window._surfSettleTimer = setTimeout(() => {
       window._surfEdgeSettleActive = false;
-      if (typeof executeCombinedFilter === "function") executeCombinedFilter();
+      if (typeof executeCombinedFilter === "function") executeCombinedFilter(); if (typeof buildOntologyTree === "function" && window.graphState?.all_tags) buildOntologyTree(window.graphState.all_tags);
       if (window.network) {
         window.network.stopSimulation();
         window._surfForceSim = true; window.network.startSimulation(); window.network.once("stabilizationIterationsDone", () => { window._surfForceSim = false; if (window.network && !window.activeDraggingAnchorId) window.network.stopSimulation(); });
@@ -313,99 +313,142 @@
     }
   };
 
-  window.drawBakedSurfUnderlay = function (ctx) {
-    const actId = window._surfLayersState?.activeLayerId || "root";
-    if (actId === "root") return;
-    const chain = typeof window.getSurfAncestorChain === "function" ? window.getSurfAncestorChain(actId) : [actId];
-    const parentId = chain.length >= 2 ? chain[chain.length - 2] : "root";
-    const snap = window._layerSnapshots[`${parentId}::${actId}`];
-    if (!snap || !snap.canvas) return;
-    ctx.drawImage(snap.canvas, snap.x, snap.y, snap.width, snap.height);
-  };
+  window.drawBakedSurfUnderlay = function () {};
 
-  window._hydratedSurfLayers = window._hydratedSurfLayers || new Set();
+  window.switchSurfLayer = async function (layerId, evt) {
+    if (evt) { evt.preventDefault(); evt.stopPropagation(); }
+    const targetId = layerId || "root";
 
-  window.rebuildSurfLayersFromGraph = function () {
-    const meta = window.graphState?.metadata || {};
-    const summaryList = window.graphState?.surf_layers || [];
-    const discovered = new Map();
-    window._hydratedSurfLayers.clear();
-
-    summaryList.forEach((s) => {
-      if (s?.id) discovered.set(s.id, { count: Number(s.count || 0), label: s.label || "", anchorId: s.anchor_id || "", parentLayerId: s.parent_layer_id || "root", layerNum: Number(s.layer_num || 0), sortOrder: Number(s.sort_order ?? 0), physics: s.physics || null, nodeIds: new Set() });
-    });
-
-    Object.values(meta).forEach((m) => {
-      (m.tags || []).forEach((t) => {
-        if (String(t).startsWith("#Meta:SurfLayer:")) {
-          const lid = String(t).slice("#Meta:SurfLayer:".length);
-          if (!discovered.has(lid)) discovered.set(lid, { count: 0, label: "", anchorId: "", nodeIds: new Set() });
-          discovered.get(lid).nodeIds.add(m.id);
-        }
-      });
-    });
-
-    const existingMap = new Map((window._surfLayersState.layers || []).map((l) => [l.id, l]));
-    const nextLayers = [];
-    for (const [lid, info] of discovered.entries()) {
-      const prev = existingMap.get(lid);
-      const entry = {
-        id: lid,
-        label: info.label || prev?.label || `Layer ${nextLayers.length + 1}`,
-        anchorId: info.anchorId || prev?.anchorId || "", parentLayerId: info.parentLayerId || prev?.parentLayerId || "root", layerNum: info.layerNum || prev?.layerNum || (nextLayers.length + 1), sortOrder: info.sortOrder ?? prev?.sortOrder ?? nextLayers.length, physics: info.physics || prev?.physics || null,
-        nodeIds: info.nodeIds,
-        summaryCount: info.count || info.nodeIds.size,
-      };
-      if (info.nodeIds.size > 0 && info.nodeIds.size >= (info.count || 1)) window._hydratedSurfLayers.add(lid);
-      if (false) {
-      };
-      nextLayers.push(entry);
-    }
-    window._surfLayersState.layers = nextLayers;
-    if (!nextLayers.some((l) => l.id === window._surfLayersState.activeLayerId)) {
-      window._surfLayersState.activeLayerId = "root";
-    }
-    renderSurfBreadcrumbBar(); if (typeof window.bakeFrozenSurfUnderlay === "function") requestAnimationFrame(() => window.bakeFrozenSurfUnderlay());
-  };
-
-
-
-  window.switchSurfLayer = async function (layerId) {
-    const targetId = layerId || "root"; const prevActId = window._surfLayersState?.activeLayerId || "root"; if (prevActId !== targetId && typeof window.bakeLayerSnapshot === "function") window.bakeLayerSnapshot(prevActId, targetId); window._layerPhysicsProfiles[prevActId] = window.getCurrentSliderPhysics(); window._surfLayersState.activeLayerId = targetId; window._frozenLayerCoords = window._frozenLayerCoords || {}; if (window.network && window.visNodes) { const allPos = window.network.getPositions(); Object.entries(allPos).forEach(([id, p]) => { if (p && Number.isFinite(p.x)) window._frozenLayerCoords[id] = { x: p.x, y: p.y }; }); }
-    if (window._nodeSpawnTimestamps) window._nodeSpawnTimestamps.clear();
-    if (window._unreadEditedNodes) window._unreadEditedNodes.clear();
-
-    if (targetId !== "root" && !window._hydratedSurfLayers.has(targetId)) {
+    if (targetId !== "root" && !window._hydratedSurfLayers?.has(targetId)) {
       try {
-        if (typeof showLoadingToast === "function") showLoadingToast("Loading layer"); else showToast("Loading layer...", 4000);
-        const ancestors = typeof window.getSurfAncestorChain === "function" ? window.getSurfAncestorChain(targetId) : [targetId];
-        const stackSet = new Set([...(window._hydratedSurfLayers || []), ...ancestors, targetId]);
-        const stackIds = [...stackSet].join(",");
-        const res = await fetch(`/api/sources/surf-layer/${encodeURIComponent(targetId)}?stack=${encodeURIComponent(stackIds)}`);
+        const res = await fetch(`/api/sources/surf-layer/${encodeURIComponent(targetId)}?stack=${encodeURIComponent(targetId)}`);
         const data = await res.json();
-        if (res.ok && data.graph && typeof applyGraphState === "function") {
-          window._suppressSpawnDoorbells = true;
-          try {
-            applyGraphState(data.graph, false);
-          } finally {
-            window._suppressSpawnDoorbells = false;
+        if (res.ok && data.graph) {
+          Object.assign(window.graphState.metadata, data.graph.metadata || {});
+          (data.graph.nodes || []).forEach((n) => {
+            if (!n.is_anchor && window._masterGraphNodes && !window._masterGraphNodes.has(String(n.id))) {
+              window._masterGraphNodes.set(String(n.id), { ...n, _origLabel: n.label || "" });
+            }
+          });
+          if (data.graph.edges && window._masterGraphEdges) {
+            window._masterGraphEdges = data.graph.edges.filter((e) => !e.is_anchor_edge);
+            window.graphState.edges = data.graph.edges;
           }
-          stackSet.forEach((id) => window._hydratedSurfLayers.add(id)); if (typeof showToast === "function") showToast("Layer ready", 1200);
+          if (window._hydratedSurfLayers) window._hydratedSurfLayers.add(targetId);
+          if (typeof applyThemeOntologyColors === "function") applyThemeOntologyColors(localStorage.getItem("bibsort_theme") || "dr-10");
         }
       } catch (err) {
-        showToast(`Layer load error: ${err.message}`, 4000);
+        if (typeof showToast === "function") showToast(`Layer load error: ${err.message}`, 4000);
       }
     }
+
     window._surfLayersState.activeLayerId = targetId;
     window.activeSelectedNode = null;
-    window._surfForceSim = true;
+    window.activeInspectedEdgeId = null;
+    window.activeInspectedTag = null;
+    if (window.selectedTreeTags && typeof window.selectedTreeTags.clear === "function") {
+      window.selectedTreeTags.clear();
+    }
+    if (typeof updateTreeTriggerLabel === "function") updateTreeTriggerLabel();
+    if (window.network) window.network.unselectAll();
+    if (typeof renderSidebarMetadata === "function") renderSidebarMetadata(null);
+
+    // 1. Compute exact node IDs belonging to targetId
+    const metadata = window.graphState?.metadata || {};
+    const targetNodeIds = new Set();
+    if (targetId === "root") {
+      Object.values(metadata).forEach((m) => {
+        const tags = m.tags || [];
+        const surfTags = tags.filter((t) => String(t).startsWith("#Meta:SurfLayer:"));
+        const hasCurated = tags.some((t) => !String(t).startsWith("#Meta:"));
+        if (!tags.includes("#Meta:Excluded_Base") && (tags.includes("#Meta:Base_Layer") || hasCurated || surfTags.length === 0)) targetNodeIds.add(String(m.id));
+      });
+    } else {
+      const layerObj = (window._surfLayersState?.layers || []).find((l) => l.id === targetId);
+      if (layerObj?.nodeIds) layerObj.nodeIds.forEach((id) => targetNodeIds.add(String(id)));
+      const tag = `#Meta:SurfLayer:${targetId}`;
+      Object.values(metadata).forEach((m) => {
+        if ((m.tags || []).includes(tag)) targetNodeIds.add(String(m.id));
+      });
+      const rat = `SurfLayer:${targetId}`;
+      (window.graphState?.edges || []).forEach((e) => {
+        if (String(e.stance_rationale || "") === rat) {
+          targetNodeIds.add(String(e.from));
+          targetNodeIds.add(String(e.to));
+        }
+      });
+    }
+
+    // 2. DESPAWN all non-layer paper nodes (keeping physics_anchor_* nodes) & SPAWN missing layer nodes in visNodes
+    if (window.visNodes && window.visEdges) {
+      const allCurNodes = window.visNodes.get();
+      const curIds = new Set(allCurNodes.map((n) => String(n.id)));
+      const toRemove = allCurNodes
+        .filter((n) => !n.is_anchor && !targetNodeIds.has(String(n.id)))
+        .map((n) => n.id);
+      if (toRemove.length) window.visNodes.remove(toRemove);
+
+      const toAdd = [];
+      targetNodeIds.forEach((id) => {
+        if (!curIds.has(id) && window._masterGraphNodes?.has(id)) {
+          const base = window._masterGraphNodes.get(id);
+          toAdd.push({
+            ...base,
+            hidden: false,
+            physics: true,
+            fixed: false,
+            label: base._origLabel || base.label || "",
+          });
+        }
+      });
+      if (toAdd.length) window.visNodes.add(toAdd);
+
+      // Keep existing paper nodes unlocked with physics active (leave physics_anchor_* fixed)
+      const unlockUpdates = window.visNodes.get()
+        .filter((n) => !n.is_anchor)
+        .map((n) => ({
+          id: n.id,
+          hidden: false,
+          physics: true,
+          fixed: false,
+          label: n._origLabel || n.label || "",
+        }));
+      if (unlockUpdates.length) window.visNodes.update(unlockUpdates);
+
+      // Sync edges: include anchor spring edges for active nodes + valid citation/ontology edges
+      const rawAllEdges = window.graphState?.edges || window._masterGraphEdges || [];
+      const validEdges = rawAllEdges.filter((e) => {
+        if (e.is_anchor_edge) {
+          return targetNodeIds.has(String(e.to));
+        }
+        if (!targetNodeIds.has(String(e.from)) || !targetNodeIds.has(String(e.to))) return false;
+        const rat = String(e.stance_rationale || "");
+        if (targetId === "root" && rat.startsWith("SurfLayer:")) return false;
+        if (targetId !== "root" && rat.startsWith("SurfLayer:") && rat !== `SurfLayer:${targetId}`) return false;
+        return true;
+      });
+      window.visEdges.clear();
+      if (validEdges.length) window.visEdges.add(validEdges);
+    }
+
     renderSurfBreadcrumbBar();
     if (typeof executeCombinedFilter === "function") executeCombinedFilter();
+    if (typeof buildFloatingLabels === "function") buildFloatingLabels();
+    if (typeof updateFloatingLabelVisualStates === "function") updateFloatingLabelVisualStates(new Set());
+    if (typeof buildOntologyTree === "function" && window.graphState?.all_tags) buildOntologyTree(window.graphState.all_tags);
     if (typeof window.applyLayerPhysicsProfile === "function") window.applyLayerPhysicsProfile(targetId);
-    window._surfForceSim = false;
-    if (targetId !== "root" && !window._surfLayerFittedOnce.has(targetId) && typeof window.fitCameraToActiveSurfLayer === "function") { window._surfLayerFittedOnce.add(targetId); setTimeout(() => window.fitCameraToActiveSurfLayer(true), 120); }
-  };
 
+    if (window.network) {
+      window.network.setOptions({ physics: { enabled: true } });
+      window.network.startSimulation();
+      window.network.redraw();
+      setTimeout(() => {
+        if (window.network) {
+          window.network.fit({ animation: true });
+        }
+      }, 120);
+    }
+  };
   window.deleteSurfLayer = async function (layerId, evt) {
     if (evt) evt.stopPropagation();
     if (!layerId) return;
@@ -414,11 +457,13 @@
       const data = await res.json();
       if (!res.ok) return showToast(data.detail || "Could not delete layer.", 4000);
       window._surfLayersState.layers = (window._surfLayersState.layers || []).filter((l) => l.id !== layerId);
+      const delTag = `#Meta:SurfLayer:${layerId}`;
+      Object.values(window.graphState?.metadata || {}).forEach((m) => { if (Array.isArray(m.tags)) m.tags = m.tags.filter((t) => t !== delTag); });
       if (window._surfLayersState.activeLayerId === layerId) window._surfLayersState.activeLayerId = "root";
       window.activeSelectedNode = null;
       if (data.graph && typeof applyGraphState === "function") applyGraphState(data.graph, false);
-      renderSurfBreadcrumbBar(); if (typeof window.bakeFrozenSurfUnderlay === "function") requestAnimationFrame(() => window.bakeFrozenSurfUnderlay());
-      window._surfEdgeSettleActive = false; if (typeof executeCombinedFilter === "function") executeCombinedFilter();
+      renderSurfBreadcrumbBar(); if (typeof window.bakeFrozenSurfUnderlay === "function") requestAnimationFrame(() => window.bakeFrozenSurfUnderlay()); if (typeof buildOntologyTree === "function" && window.graphState?.all_tags) setTimeout(() => buildOntologyTree(window.graphState.all_tags), 40);
+      window._surfEdgeSettleActive = false; if (typeof executeCombinedFilter === "function") executeCombinedFilter(); if (typeof buildOntologyTree === "function" && window.graphState?.all_tags) buildOntologyTree(window.graphState.all_tags);
       if (window.network) setTimeout(() => window.network.fit({ animation: true }), 100);
       if (typeof refreshUndoRedoButtons === "function") refreshUndoRedoButtons(); showToast(`Removed layer (${data.deleted_stubs || 0} unpinned nodes removed).`);
     } catch (err) {
@@ -441,6 +486,7 @@
           </div>
           <button type="button" class="btn btn-sm btn-outline" onclick="document.getElementById('surf-preview-modal').classList.add('hidden')">×</button>
         </div>
+        <div id="surf-layer-membership-bar" style="padding:7px 14px;border-bottom:1px solid var(--border-dim);display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:var(--bg-elevated);font-size:11px;"></div>
         <div style="padding:8px 14px;border-bottom:1px solid var(--border-dim);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:var(--bg-panel);">
           <div style="display:inline-flex;gap:4px;">
             <button type="button" class="btn btn-sm btn-primary" id="surf-dir-all" onclick="setSurfCandidateDir('all')">All</button>
@@ -512,7 +558,7 @@
       const badge = c.direction === "citing"
         ? `<span style="font-size:9.5px;padding:1px 5px;border-radius:3px;background:rgba(56,189,248,0.16);color:#38bdf8;border:1px solid rgba(56,189,248,0.4);">Citing</span>`
         : `<span style="font-size:9.5px;padding:1px 5px;border-radius:3px;background:rgba(168,85,247,0.16);color:#c084fc;border:1px solid rgba(168,85,247,0.4);">Ref</span>`;
-      const inLib = (c.existing_layers && c.existing_layers.length) ? `<span style="font-size:9.5px;color:#4ade80;margin-left:6px;">● In ${escapeHtml(c.existing_layers.join(", "))}</span>` : "";
+      const inLib = (c.existing_layers && c.existing_layers.length) ? `<span style="font-size:9.5px;color:var(--status-green, #4ade80);margin-left:6px;">● In ${escapeHtml(c.existing_layers.join(", "))}</span>` : "";
       return `<label style="display:flex;align-items:flex-start;gap:8px;padding:6px 8px;border:1px solid var(--border-dim);border-radius:4px;cursor:pointer;background:var(--bg-elevated);">
         <input type="checkbox" ${c._checked ? "checked" : ""} onchange="window._surfCandidateModalState.candidates[${idx}]._checked=this.checked;renderSurfCandidateRows();" style="margin-top:3px;" />
         <div style="flex:1;min-width:0;">
@@ -525,10 +571,128 @@
       </label>`;
     }).join("");
   };
+  function getNodeLayerMembershipItems(sourceId) {
+    const meta = window.graphState?.metadata?.[sourceId] || {};
+    const tags = meta.tags || [];
+    const surfLayerTags = tags
+      .filter((t) => String(t).startsWith("#Meta:SurfLayer:"))
+      .map((t) => String(t).slice("#Meta:SurfLayer:".length));
+    const hasCurated = tags.some((t) => !String(t).startsWith("#Meta:"));
+    const inBase = !tags.includes("#Meta:Excluded_Base") && (
+      tags.includes("#Meta:Base_Layer") || hasCurated || surfLayerTags.length === 0
+    );
+
+    const layers = window._surfLayersState?.layers || [];
+    return [
+      { id: "root", label: "Layer 0 (Base)", active: inBase },
+      ...layers.map((l) => ({
+        id: l.id,
+        label: l.label,
+        active: surfLayerTags.includes(l.id) || Boolean(l.nodeIds?.has(String(sourceId))),
+      })),
+    ];
+  }
+
+  window.renderSurfLayerMembershipBar = function (sourceId) {
+    const bar = document.getElementById("surf-layer-membership-bar");
+    if (!bar || !sourceId) return;
+    const items = getNodeLayerMembershipItems(sourceId);
+    const activeNames = items.filter((x) => x.active).map((x) => x.label);
+    const summaryText = activeNames.length ? activeNames.join(", ") : "None";
+    const wasOpen = Boolean(document.getElementById("surf-layer-dd-menu") && !document.getElementById("surf-layer-dd-menu").classList.contains("hidden"));
+
+    bar.innerHTML = `
+      <span class="muted" style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;">Assigned Layers</span>
+      <div style="position:relative;flex:1;min-width:180px;">
+        <button type="button" id="surf-layer-dd-btn" class="btn btn-sm btn-outline" style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 8px;font-size:11px;text-align:left;" onclick="event.stopPropagation();document.getElementById('surf-layer-dd-menu')?.classList.toggle('hidden');">
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(summaryText)}</span>
+          <span style="font-size:9px;opacity:0.7;">▾</span>
+        </button>
+        <div id="surf-layer-dd-menu" class="${wasOpen ? "" : "hidden"}" onclick="event.stopPropagation()" style="position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:50;background:var(--bg-panel);border:1px solid var(--border-hard);border-radius:4px;box-shadow:0 8px 24px rgba(0,0,0,0.45);padding:4px;display:flex;flex-direction:column;gap:2px;max-height:180px;overflow-y:auto;">
+          ${items.map((p) => `
+            <label style="display:flex;align-items:center;gap:7px;padding:4px 7px;border-radius:3px;cursor:pointer;font-size:11px;color:var(--text-primary);" onmouseenter="this.style.background='var(--bg-elevated)'" onmouseleave="this.style.background='transparent'">
+              <input type="checkbox" ${p.active ? "checked" : ""} onchange="toggleSurfLayerMembership('${escapeHtml(sourceId)}', '${escapeHtml(p.id)}', this.checked)" />
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(p.label)}</span>
+            </label>
+          `).join("")}
+        </div>
+      </div>
+    `;
+  };
+
+  window.toggleSurfLayerMembership = async function (sourceId, layerId, nextMember) {
+    const items = getNodeLayerMembershipItems(sourceId);
+    const remaining = items.filter((x) => (x.id === layerId ? nextMember : x.active));
+
+    // If removing the node's final remaining layer, trigger standard delete confirmation
+    if (!nextMember && remaining.length === 0) {
+      window.renderSurfLayerMembershipBar(sourceId);
+      const title = window.graphState?.metadata?.[sourceId]?.title || sourceId;
+      if (typeof deleteSourceRecord === "function") {
+        await deleteSourceRecord(sourceId, title);
+        if (!window.graphState?.metadata?.[sourceId]) {
+          document.getElementById("surf-preview-modal")?.classList.add("hidden");
+        }
+      }
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/sources/surf-membership", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ source_id: sourceId, layer_id: layerId, member: nextMember }),
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast(data.detail || "Could not update layer membership.", 4000);
+
+      if (data.graph) {
+        Object.assign(window.graphState.metadata, data.graph.metadata || {});
+        if (data.graph.all_tags) window.graphState.all_tags = data.graph.all_tags;
+        if (data.graph.palette) window.graphState.palette = data.graph.palette;
+        if (data.graph.edges) {
+          window.graphState.edges = data.graph.edges;
+          window._masterGraphEdges = data.graph.edges.filter((e) => !e.is_anchor_edge);
+        }
+        (data.graph.nodes || []).forEach((n) => {
+          if (!n.is_anchor && window._masterGraphNodes) {
+            window._masterGraphNodes.set(String(n.id), { ...n, _origLabel: n.label || "" });
+          }
+        });
+      }
+      if (window.graphState?.metadata?.[sourceId]) {
+        window.graphState.metadata[sourceId].tags = data.tags || [];
+      }
+
+      const lObj = (window._surfLayersState?.layers || []).find((l) => l.id === layerId);
+      if (lObj) {
+        if (lObj.nodeIds) {
+          if (nextMember) lObj.nodeIds.add(String(sourceId));
+          else lObj.nodeIds.delete(String(sourceId));
+        }
+        if (!nextMember && String(lObj.anchorId || "") === String(sourceId)) {
+          lObj.anchorId = "";
+        }
+      }
+
+      window.renderSurfLayerMembershipBar(sourceId);
+      renderSurfBreadcrumbBar();
+      const actId = window._surfLayersState?.activeLayerId || "root";
+      await window.switchSurfLayer(actId);
+      if (typeof refreshUndoRedoButtons === "function") refreshUndoRedoButtons();
+      if (typeof showToast === "function") {
+        const name = layerId === "root" ? "Layer 0 (Base)" : (lObj?.label || layerId);
+        showToast(nextMember ? `Added paper to ${name}` : `Removed paper from ${name}`, 2400);
+      }
+    } catch (err) {
+      showToast(`Layer update error: ${err.message}`, 4000);
+    }
+  };
   window.surfBibliographyForNode = async function (sourceId) {
     if (!sourceId) return;
     const shortTitle = getNodeShortLabel(sourceId);
     const modal = ensureSurfPreviewModal();
+    window.renderSurfLayerMembershipBar(sourceId);
     document.getElementById("surf-modal-subtitle").textContent = `— ${shortTitle}`;
     document.getElementById("surf-candidate-list").innerHTML = `<div class="empty-state" style="margin:auto;">Querying references & citing works for ${escapeHtml(shortTitle)}...</div>`;
     modal.classList.remove("hidden");
@@ -559,8 +723,8 @@
     if (!picked.length) return showToast("Select at least one paper first.", 3000);
 
     const isNew = mode === "new_layer";
-    const existingNums = (window._surfLayersState.layers || []).map((l) => Number(l.layerNum || 0)); const layerIdx = Math.max(0, ...existingNums) + 1;
-    const curAct = window._surfLayersState?.activeLayerId || "root"; const layerId = isNew ? `L${layerIdx}_${Date.now().toString(36).slice(-4)}` : (curAct !== "root" ? curAct : "");
+    const usedNums = new Set((window._surfLayersState.layers || []).map((l) => Number(l.layerNum || 0))); let layerIdx = 1; while (usedNums.has(layerIdx)) layerIdx++;
+    const curAct = window._surfLayersState?.activeLayerId || "root"; const layerId = isNew ? `Layer${layerIdx}` : (curAct !== "root" ? curAct : "");
 
     document.getElementById("surf-preview-modal")?.classList.add("hidden");
     showToast(isNew ? `Spawning Layer ${layerIdx} (${picked.length} papers)...` : `Adding ${picked.length} papers to current layer...`, 12000);
@@ -577,22 +741,76 @@
       if (isNew && layerId) {
         window._surfLayersState.layers.push({
           id: layerId,
-          label: `Layer ${layerIdx}: ${st.shortTitle}`,
+          label: `Layer ${layerIdx} [${st.shortTitle}]`,
           anchorId: st.sourceId, parentLayerId: curAct, layerNum: layerIdx, sortOrder: (window._surfLayersState.layers || []).filter((l) => (l.parentLayerId || "root") === curAct).length,
           nodeIds: new Set([st.sourceId, ...(data.node_ids || [])]),
         });
         window._surfLayersState.activeLayerId = layerId;
+        if (window._hydratedSurfLayers) window._hydratedSurfLayers.add(layerId);
+        const lTag = `#Meta:SurfLayer:${layerId}`;
+        [st.sourceId, ...(data.node_ids || [])].forEach((nid) => {
+          const m = window.graphState?.metadata?.[nid];
+          if (m) { m.tags = Array.isArray(m.tags) ? m.tags : []; if (!m.tags.includes(lTag)) m.tags.push(lTag); }
+        });
       }
 
       if (data.graph && typeof applyGraphState === "function") applyGraphState(data.graph, false);
-      window.activeSelectedNode = null;
-      renderSurfBreadcrumbBar(); if (typeof window.bakeFrozenSurfUnderlay === "function") requestAnimationFrame(() => window.bakeFrozenSurfUnderlay());
-      window._surfEdgeSettleActive = false; if (typeof executeCombinedFilter === "function") executeCombinedFilter();
+      const curL = (window._surfLayersState?.layers || []).find((x) => x.id === window._surfLayersState?.activeLayerId);
+      const newSeed = curL && curL.anchorId ? String(curL.anchorId) : null;
+      window.activeSelectedNode = newSeed;
+      if (window.selectedTreeTags) window.selectedTreeTags.clear();
+      if (typeof updateFloatingLabelVisualStates === "function") updateFloatingLabelVisualStates(new Set());
+      renderSurfBreadcrumbBar();
+      if (window.network && newSeed) { window.network.selectNodes([newSeed]); if (typeof renderSidebarMetadata === "function") renderSidebarMetadata(newSeed); } if (typeof window.bakeFrozenSurfUnderlay === "function") requestAnimationFrame(() => window.bakeFrozenSurfUnderlay()); if (typeof buildOntologyTree === "function" && window.graphState?.all_tags) setTimeout(() => buildOntologyTree(window.graphState.all_tags), 40);
+      window._surfEdgeSettleActive = false; if (typeof executeCombinedFilter === "function") executeCombinedFilter(); if (typeof buildOntologyTree === "function" && window.graphState?.all_tags) buildOntologyTree(window.graphState.all_tags);
       if (window.network) setTimeout(() => window.network.fit({ animation: true }), 120);
       if (typeof refreshUndoRedoButtons === "function") refreshUndoRedoButtons(); showToast(isNew ? `Spawned Layer ${layerIdx} above lower pane!` : `Added ${data.count} papers to active layer!`);
     } catch (err) {
       showToast(`Commit error: ${err.message}`, 4000);
     }
+  };
+
+  window.syncSurfLayersFromGraphPayload = function (payload) {
+    const g = payload || window.graphState;
+    if (!g) return;
+    const rawLayers = Array.isArray(g.surf_layers) ? g.surf_layers : [];
+    const metaMap = g.metadata || {};
+    const byLayerNodes = new Map();
+    Object.values(metaMap).forEach((m) => {
+      (m.tags || []).forEach((t) => {
+        if (String(t).startsWith("#Meta:SurfLayer:")) {
+          const lid = String(t).slice("#Meta:SurfLayer:".length);
+          if (!byLayerNodes.has(lid)) byLayerNodes.set(lid, new Set());
+          byLayerNodes.get(lid).add(String(m.id));
+        }
+      });
+    });
+
+    const existing = new Map((window._surfLayersState?.layers || []).map((l) => [l.id, l]));
+    const nextLayers = rawLayers.map((rl, idx) => {
+      const lid = String(rl.id || rl.layer_id || "");
+      const prev = existing.get(lid);
+      const nSet = new Set([...(prev?.nodeIds || []), ...(byLayerNodes.get(lid) || []), ...(rl.node_ids || []).map(String)]);
+      if (rl.anchor_id) nSet.add(String(rl.anchor_id));
+      return {
+        id: lid,
+        label: rl.label || prev?.label || `Layer ${idx + 1}`,
+        anchorId: String(rl.anchor_id || prev?.anchorId || ""),
+        parentLayerId: String(rl.parent_layer_id || prev?.parentLayerId || "root"),
+        layerNum: Number(rl.layer_num ?? prev?.layerNum ?? (idx + 1)),
+        sortOrder: Number(rl.sort_order ?? prev?.sortOrder ?? idx),
+        summaryCount: Number(rl.summary_count ?? nSet.size),
+        physics: rl.physics || prev?.physics || null,
+        nodeIds: nSet,
+      };
+    });
+
+    window._surfLayersState.layers = nextLayers;
+    const curAct = window._surfLayersState.activeLayerId || "root";
+    if (curAct !== "root" && !nextLayers.some((l) => l.id === curAct)) {
+      window._surfLayersState.activeLayerId = "root";
+    }
+    renderSurfBreadcrumbBar();
   };
 
   function renderSurfBreadcrumbBar() {
@@ -603,7 +821,9 @@
     if (!bar) {
       bar = document.createElement("div");
       bar.id = "surf-layer-breadcrumb-bar";
-      bar.style.cssText = "position:absolute;top:10px;left:12px;z-index:25;display:flex;align-items:flex-start;gap:6px;background:color-mix(in srgb, var(--bg-panel) 84%, transparent);border:1px solid var(--border-dim);border-radius:4px;padding:5px 8px;backdrop-filter:blur(6px);font-size:11px;max-width:calc(100% - 90px);overflow-x:auto;";
+      bar.onmousedown = (e) => e.stopPropagation();
+      bar.onclick = (e) => e.stopPropagation();
+      bar.style.cssText = "position:absolute;top:50px;left:52px;z-index:45;display:flex;align-items:flex-start;gap:6px;background:color-mix(in srgb, var(--bg-panel) 84%, transparent);border:1px solid var(--border-dim);border-radius:4px;padding:5px 8px;backdrop-filter:blur(6px);font-size:11px;max-width:calc(100% - 66px);overflow-x:auto;";
       host.appendChild(bar);
     }
 
@@ -635,7 +855,7 @@
         return `<div style="display:flex;align-items:flex-start;gap:5px;">
           <span class="muted" style="line-height:20px;font-family:var(--font-mono, monospace);font-size:10px;user-select:none;">${kids.length > 1 ? (idx === kids.length - 1 ? "└─" : "├─") : "─"}</span>
           <span style="display:inline-flex;align-items:stretch;flex-shrink:0;">
-            <button type="button" class="btn btn-sm ${cur === l.id ? "btn-primary" : "btn-outline"}" style="padding:1px 7px;font-size:10.5px;border-top-right-radius:0;border-bottom-right-radius:0;white-space:nowrap;" onclick="switchSurfLayer('${l.id}')">${escapeHtml(l.label)} (${cnt})</button>${moveUp}${moveDown}
+            <button type="button" class="btn btn-sm ${cur === l.id ? "btn-primary" : "btn-outline"}" style="padding:1px 7px;font-size:10.5px;border-top-right-radius:0;border-bottom-right-radius:0;white-space:nowrap;" onclick="switchSurfLayer('${l.id}', event)">${escapeHtml(l.label)} (${cnt})</button>${moveUp}${moveDown}
             <button type="button" class="btn btn-sm btn-outline" title="Delete Layer" style="padding:1px 5px;font-size:10.5px;border-left:none;border-top-left-radius:0;border-bottom-left-radius:0;color:var(--text-muted);" onclick="deleteSurfLayer('${l.id}', event)">×</button>
           </span>
           ${childCol}
@@ -645,11 +865,36 @@
     }
 
     bar.innerHTML = `
-      <button type="button" class="btn btn-sm ${cur === "root" ? "btn-primary" : "btn-outline"}" style="padding:1px 7px;font-size:10.5px;flex-shrink:0;" onclick="switchSurfLayer('root')">Base Layer</button>
+      <button type="button" class="btn btn-sm ${cur === "root" ? "btn-primary" : "btn-outline"}" style="padding:1px 7px;font-size:10.5px;flex-shrink:0;" onclick="switchSurfLayer('root', event)">Layer 0 (Base)</button>
       ${renderBranchStack("root", 1)}
     `;
   }
 })();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

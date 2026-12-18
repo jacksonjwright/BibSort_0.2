@@ -1,4 +1,4 @@
-﻿import json
+import json
 import tempfile
 from pathlib import Path
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
@@ -617,14 +617,57 @@ def fetch_surf_candidates(req: SurfCandidatesRequest):
             candidates.append({"doi": d_low, "title": p.get("title") or d_low, "authors": p.get("authors") or "", "year": str(p.get("year") or ""), "citation_count": int(p.get("citation_count") or 0), "direction": direction, "in_library_id": ex_id or "", "existing_layers": ex_layers})
     return {"status": "ok", "source_id": sid, "candidates": candidates}
 
+class SurfMembershipRequest(BaseModel):
+    source_id: str
+    layer_id: str
+    member: bool
+
+
+@router.post("/sources/surf-membership")
+def update_surf_layer_membership(req: SurfMembershipRequest):
+    _, db = require_active_db()
+    sid = req.source_id.strip()
+    lid = req.layer_id.strip()
+    row = db.conn.execute("SELECT id, title, abstract FROM sources WHERE LOWER(id) = LOWER(?)", (sid,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Source not found.")
+    sid = row["id"]
+
+    if lid == "root":
+        db.set_source_tag(sid, "#Meta:Base_Layer", origin="user", is_active=bool(req.member))
+        db.set_source_tag(sid, "#Meta:SurfLayer:Layer0", origin="user", is_active=bool(req.member))
+        db.set_source_tag(sid, "#Meta:Excluded_Base", origin="user", is_active=not bool(req.member))
+        if req.member:
+            # Ensure promoted paper has at least one curated tag so Base Layer classifies & renders it cleanly
+            cur_tags = [r["tag"] for r in db.conn.execute("SELECT tag FROM source_tags WHERE source_id = ? AND is_active = 1", (sid,)).fetchall()]
+            if not any(not t.startswith("#Meta:") for t in cur_tags):
+                try:
+                    from services.nlp.dynamic_ontology import DynamicOntologyService
+                    DynamicOntologyService.rebuild_ontology(db, mode=db.get_setting("ontology_mode", "hybrid"))
+                except Exception:
+                    pass
+
+    else:
+        tag = f"#Meta:SurfLayer:{lid}"
+        db.set_source_tag(sid, tag, origin="user", is_active=bool(req.member))
+
+    updated_tags = [r["tag"] for r in db.conn.execute("SELECT tag FROM source_tags WHERE source_id = ? AND is_active = 1", (sid,)).fetchall()]
+    all_surf_ids = set((db.get_setting("surf_layers_meta", {}) or {}).keys()) | {t.split(":", 2)[2] for t in updated_tags if t.startswith("#Meta:SurfLayer:")}
+    return {"status": "ok", "source_id": sid, "layer_id": lid, "member": bool(req.member), "tags": updated_tags, "graph": GraphBuilderService.build_graph_payload(db, include_surf_layers=all_surf_ids)}
+
+
 @router.post("/sources/surf-commit")
 def commit_surf_candidates(req: SurfCommitRequest):
     import hashlib, re, urllib.parse
     _, db = require_active_db()
     sid = req.source_id.strip()
+    _srow = db.conn.execute("SELECT id FROM sources WHERE LOWER(id) = LOWER(?)", (sid,)).fetchone()
+    if _srow: sid = _srow["id"]
     is_new_layer = (req.mode == "new_layer")
     lid = req.layer_id.strip()
     layer_tag = f"#Meta:SurfLayer:{lid}" if lid else ""
+    if is_new_layer and layer_tag:
+        db.set_source_tag(sid, layer_tag, origin="surf", is_active=True)
     _nt = lambda t: re.sub(r"[^a-z0-9]", "", (t or "").lower())
 
     with db._lock:
@@ -674,20 +717,22 @@ def commit_surf_candidates(req: SurfCommitRequest):
         meta_map = db.get_setting("surf_layers_meta", {}) or {}
         if not isinstance(meta_map, dict):
             meta_map = {}
-        used_nums = [int(v.get("layer_num", 0)) for v in meta_map.values() if isinstance(v, dict)]
-        next_num = max([0] + used_nums) + 1
+        used_nums = {int(v.get("layer_num", 0)) for v in meta_map.values() if isinstance(v, dict)}
+        next_num = 1
+        while next_num in used_nums:
+            next_num += 1
         parent_id = (req.parent_layer_id or "root").strip() or "root"
         sibling_orders = [int(v.get("sort_order", 0)) for v in meta_map.values() if isinstance(v, dict) and (v.get("parent_layer_id") or "root") == parent_id]
         next_order = max([-1] + sibling_orders) + 1
         anchor_row = db.conn.execute("SELECT authors, year FROM sources WHERE id = ?", (sid,)).fetchone()
         first_a = (anchor_row["authors"] or "Paper").split(";")[0].split(",")[0].strip() if anchor_row else "Paper"
-        yr_s = f" ({anchor_row['year']})" if (anchor_row and anchor_row["year"]) else ""
+        yr_s = f", {anchor_row['year']}" if (anchor_row and anchor_row["year"]) else ""
         meta_map[lid] = {
             "anchor_id": sid,
             "parent_layer_id": parent_id,
             "layer_num": next_num,
             "sort_order": next_order,
-            "label": f"Layer {next_num}: {first_a}{yr_s}",
+            "label": f"Layer {next_num} [{first_a}{yr_s}]",
         }
         db.set_setting("surf_layers_meta", meta_map)
     return {"status": "ok", "source_id": sid, "mode": req.mode, "layer_id": lid, "count": len(spawned_ids), "node_ids": spawned_ids, "graph": GraphBuilderService.build_graph_payload(db, include_surf_layers=set((db.get_setting("surf_layers_meta", {}) or {}).keys()) | ({lid} if lid else set()))}
@@ -725,3 +770,14 @@ def save_surf_layer_physics(req: SurfLayerPhysicsRequest):
             meta_map[lid]["physics"] = req.physics or {}
             db.set_setting("surf_layers_meta", meta_map)
     return {"status": "ok"}
+
+
+
+
+
+
+
+
+
+
+

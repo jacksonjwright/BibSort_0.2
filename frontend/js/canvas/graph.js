@@ -1,4 +1,4 @@
-﻿window.graphState = null;
+window.graphState = null;
 window.network = null;
 window.visNodes = null;
 window.visEdges = null;
@@ -80,6 +80,8 @@ function applyGraphState(payload, fitCamera = true) {
   ));
 
   const cleanEdges = (payload.edges || []).map(({ value, ...rest }) => rest);
+  window._masterGraphNodes = new Map(themedNodes.map((n) => [String(n.id), { ...n, _origLabel: n.label || "" }]));
+  window._masterGraphEdges = cleanEdges.map((e) => ({ ...e }));
   const container = document.getElementById("mynetwork");
 
   if (!window.network) {
@@ -106,7 +108,7 @@ function applyGraphState(payload, fitCamera = true) {
         solver: "forceAtlas2Based",
         timestep: 0.35,
         adaptiveTimestep: true,
-        stabilization: { iterations: 400, fit: true },
+        stabilization: { iterations: 400, fit: false },
       },
       interaction: { hover: true, navigationButtons: true, tooltipDelay: 0 },
     };
@@ -119,6 +121,7 @@ function applyGraphState(payload, fitCamera = true) {
 
     const savedTheme = localStorage.getItem("bibsort_theme") || "dr-10";
     if (typeof applyDitherTheme === "function") applyDitherTheme(savedTheme);
+    setTimeout(() => { if (typeof executeCombinedFilter === "function") executeCombinedFilter(); if (window.network) window.network.redraw(); }, 160);
     setTimeout(() => {
       if (window.network) {
         window.network.setSize("100%", "100%");
@@ -127,6 +130,57 @@ function applyGraphState(payload, fitCamera = true) {
     }, 80);
 
     attachNetworkEventHandlers();
+    if (window.network && !window.network._viewportAwareFitWrapped) {
+      const origFit = window.network.fit.bind(window.network);
+      window.network.fit = function (opts = {}) {
+        const anim = opts && opts.animation !== undefined ? opts.animation : true;
+        const netEl = document.getElementById("mynetwork");
+        const allVis = window.visNodes ? window.visNodes.get().filter((n) => !n.hidden && !n.is_anchor) : [];
+        if (!netEl || allVis.length === 0) {
+          origFit(Object.assign({}, opts, { animation: anim }));
+          return;
+        }
+        const posMap = window.network.getPositions(allVis.map((n) => n.id));
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        allVis.forEach((n) => {
+          const p = posMap[n.id];
+          if (!p) return;
+          const r = Number(n.size || 16) + 24;
+          minX = Math.min(minX, p.x - r);
+          maxX = Math.max(maxX, p.x + r);
+          minY = Math.min(minY, p.y - r);
+          maxY = Math.max(maxY, p.y + r);
+        });
+        if (!Number.isFinite(minX)) {
+          origFit(Object.assign({}, opts, { animation: anim }));
+          return;
+        }
+        const sb = document.getElementById("right-sidebar");
+        const fb = document.getElementById("filter-bar");
+        const nRect = netEl.getBoundingClientRect();
+        const sbRect = sb ? sb.getBoundingClientRect() : null;
+        const fbRect = fb ? fb.getBoundingClientRect() : null;
+        const occludedRight = (sbRect && sbRect.width > 10 && sbRect.left < nRect.right) ? Math.max(0, nRect.right - sbRect.left) : 0;
+        const occludedLeft = 44;
+        const occludedTop = (fbRect && fbRect.height > 10 && fbRect.bottom > nRect.top) ? Math.max(0, fbRect.bottom - nRect.top) : 44;
+        const availW = Math.max(220, nRect.width - occludedRight - occludedLeft);
+        const availH = Math.max(200, nRect.height - occludedTop - 24);
+        const graphW = Math.max(120, maxX - minX);
+        const graphH = Math.max(120, maxY - minY);
+        const scale = Math.min(1.6, Math.max(0.18, Math.min(availW / graphW, availH / graphH) * 0.86));
+        const cx = (minX + maxX) * 0.5;
+        const cy = (minY + maxY) * 0.5;
+        const shiftX = ((occludedRight - occludedLeft) / 2) / scale;
+        const shiftY = -(occludedTop / 2) / scale;
+        window.network.moveTo({
+          position: { x: cx + shiftX, y: cy + shiftY },
+          scale: scale,
+          animation: anim,
+        });
+      };
+
+      window.network._viewportAwareFitWrapped = true;
+    }
     if (typeof registerNodeSpawns === "function") {
       registerNodeSpawns(themedNodes.map((n) => n.id), true);
     }
@@ -151,12 +205,12 @@ function applyGraphState(payload, fitCamera = true) {
     if (typeof executeCombinedFilter === "function") executeCombinedFilter();
     if (window.network) window.network.startSimulation();
 
-    if (fitCamera) window.network.fit({ animation: true });
+    if (fitCamera) { window.network.fit({ animation: false }); setTimeout(() => { if (window.network) window.network.fit({ animation: false }); }, 90); setTimeout(() => { if (window.network) window.network.fit({ animation: false }); }, 420); }
     window.network.once("stabilizationIterationsDone", () => { if (window.network && !window.activeDraggingAnchorId) window.network.stopSimulation(); });
   }
 
   if (typeof syncTimelineBounds === "function") syncTimelineBounds();
-  if (typeof rebuildSurfLayersFromGraph === "function") rebuildSurfLayersFromGraph();
+  if (typeof window.syncSurfLayersFromGraphPayload === "function") window.syncSurfLayersFromGraphPayload(payload);
   if (typeof applyLayerPhysicsProfile === "function") applyLayerPhysicsProfile(window._surfLayersState?.activeLayerId || "root");
   buildFloatingLabels();
   executeCombinedFilter();
@@ -165,7 +219,7 @@ function applyGraphState(payload, fitCamera = true) {
     if (window.network) window.network.redraw();
   });
     if (typeof syncTimelineBounds === "function") syncTimelineBounds();
-  if (typeof rebuildSurfLayersFromGraph === "function") rebuildSurfLayersFromGraph();
+  if (typeof window.syncSurfLayersFromGraphPayload === "function") window.syncSurfLayersFromGraphPayload(payload);
   if (typeof applyLayerPhysicsProfile === "function") applyLayerPhysicsProfile(window._surfLayersState?.activeLayerId || "root");
   buildFloatingLabels();
   executeCombinedFilter();
@@ -176,6 +230,15 @@ function applyGraphState(payload, fitCamera = true) {
   if (typeof refreshHistoryButtons === "function") refreshHistoryButtons();
   if (!window.activeSelectedNode && !window.activeInspectedEdgeId && !window.activeInspectedTag && typeof renderSidebarMetadata === "function") renderSidebarMetadata(null);
 }
+
+
+
+
+
+
+
+
+
 
 
 

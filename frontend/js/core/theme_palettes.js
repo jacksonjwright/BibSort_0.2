@@ -1,4 +1,4 @@
-﻿window.DR_PALETTES = {
+window.DR_PALETTES = {
   "atlas-01": {
     id: "atlas-01",
     code: "AT 01",
@@ -366,7 +366,7 @@ window.applyThemeOntologyColors = function (themeId) {
   window.graphState.palette = newPalette;
 
   // Update each source node's primary_color to match its highest-priority theme-harmonized tag
-  const AXIS_PRIORITY = { Domain: 0, Subject: 1, Method: 2, Type: 3 };
+  const AXIS_PRIORITY = { Subject: 0, Domain: 1, Topic: 2, Method: 3, Type: 4 };
   Object.values(metadata).forEach((m) => {
     const tags = (m.tags || []).filter((t) => !t.startsWith("#Meta:"));
     if (tags.length === 0) return;
@@ -378,4 +378,5 @@ window.applyThemeOntologyColors = function (themeId) {
     m.primary_color = newPalette[tags[0]] || pool[0];
   });
 };
+
 

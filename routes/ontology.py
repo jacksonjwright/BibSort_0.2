@@ -1,4 +1,5 @@
-﻿import json
+from services.nlp.claim_provenance import ClaimProvenanceService
+import json
 import tempfile
 from pathlib import Path
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
@@ -123,6 +124,7 @@ class UnifiedPipelineRequest(BaseModel):
     preserve_custom: bool = True
     offline_tax: bool = True
     online_sync: bool = False
+    fetch_oa_pdfs: bool = True
     genai_llm: bool = False
     llm_audit: bool = False
     claim_prov: bool = True
@@ -173,7 +175,8 @@ def execute_unified_ontology_pipeline(req: UnifiedPipelineRequest):
     suggestions = []
     healing_suggestions = []
     if req.online_sync:
-        rep = enrichment_service.enrich_project(db, apply_taxonomy_tags=True)
+        db.set_setting("auto_fetch_oa_pdfs", bool(req.fetch_oa_pdfs))
+        rep = enrichment_service.enrich_project(db, apply_taxonomy_tags=True, bundle_dir=bundle_dir, fetch_oa_pdfs=bool(req.fetch_oa_pdfs))
         suggestions = rep.get("hydrated_suggestions", [])
         healing_suggestions = rep.get("healing_suggestions", [])
         steps_log.append(f"Online Sync (enriched {rep.get('records_enriched', 0)}, linked {rep.get('directed_citations_linked', 0)} citations)")
@@ -194,18 +197,38 @@ def execute_unified_ontology_pipeline(req: UnifiedPipelineRequest):
         steps_log.append("LLM Ontology Consistency Audit")
 
     if req.claim_prov:
-        from services.nlp.claim_provenance import ClaimProvenanceService
         with db._lock:
             all_srcs = [dict(r) for r in db.conn.execute("SELECT * FROM sources").fetchall()]
             nlp_map = {r["source_id"]: (r["generated_summary"] or "") for r in db.conn.execute("SELECT source_id, generated_summary FROM source_nlp").fetchall()}
         total_claims = 0
         for s_row in all_srcs:
-            c_list = ClaimProvenanceService.extract_claims_from_source(s_row, summary="", bundle_dir=bundle_dir)
+            c_list = ClaimProvenanceService.extract_claims_from_source(s_row, summary=nlp_map.get(s_row["id"], ""), bundle_dir=bundle_dir)
             if c_list:
                 db.replace_source_claims(s_row["id"], c_list, replace_origin=True)
                 total_claims += len(c_list)
         steps_log.append(f"Claim Cataloguing ({total_claims} claims catalogued)")
 
+    with db._lock:
+        all_srcs = [dict(r) for r in db.conn.execute("SELECT * FROM sources").fetchall()]
+        tag_rows = db.conn.execute("SELECT source_id, tag FROM source_tags WHERE is_active = 1").fetchall()
+    tags_by_src = {}
+    for tr in tag_rows:
+        tags_by_src.setdefault(tr["source_id"], []).append(tr["tag"])
+    with db._tx():
+        db.conn.execute("DELETE FROM source_tags WHERE tag IN ('#Meta:Has_PDF', '#Meta:No_PDF')")
+    for srow in all_srcs:
+        pdf_fn = (srow.get("pdf_filename") or "").strip()
+        manifest = json.loads(srow.get("strata_manifest_json") or "{}") if srow.get("strata_manifest_json") else {}
+        has_att = bool(pdf_fn or (manifest.get("attachments") or []))
+        if has_att:
+            db.set_source_tag(srow["id"], "#Meta:Open_Access", origin="pipeline", is_active=True)
+            db.set_source_tag(srow["id"], "#Meta:Attachments", origin="pipeline", is_active=True)
+        if ClaimProvenanceService.is_empirical_source(srow, tags_by_src.get(srow["id"], [])):
+            db.set_source_tag(srow["id"], "#Meta:Empirical_Evidence", origin="pipeline", is_active=True)
+            if not manifest.get("evidence_rows"):
+                ev_rows = ClaimProvenanceService.extract_structured_evidence(srow, db=db, bundle_dir=bundle_dir)
+                manifest["evidence_rows"] = ev_rows
+                db.save_strata_manifest(srow["id"], manifest)
     return {
         "status": "ok",
         "receipt": " -> ".join(steps_log) if steps_log else "No modules executed.",
@@ -259,6 +282,21 @@ def purge_pipeline_layer(req: PurgePipelineRequest):
 
     msg = f"Purged: {', '.join(cleared)} (all unchecked layers preserved)." if cleared else "No layers selected to purge."
     return {"status": "purged", "receipt": msg, "graph": GraphBuilderService.build_graph_payload(db)}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

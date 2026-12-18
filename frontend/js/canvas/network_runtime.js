@@ -1,4 +1,4 @@
-﻿window.jumpToNodeSurfLayerIfNeeded = function (nodeId) {
+window.jumpToNodeSurfLayerIfNeeded = function (nodeId) {
   const surfSt = window._surfLayersState;
   const layers = surfSt?.layers || [];
   if (!layers.length || !nodeId) return;
@@ -41,7 +41,6 @@ function attachNetworkEventHandlers() {
       clearLabelSelection();
       window.activeSelectedNode = clickedId;
       window.activeInspectedEdgeId = null;
-      if (typeof window.jumpToNodeSurfLayerIfNeeded === "function") window.jumpToNodeSurfLayerIfNeeded(clickedId);
       renderSidebarMetadata(clickedId);
     } else if (params.edges && params.edges.length > 0) {
       const clickedEdgeId = params.edges[0];
@@ -301,4 +300,5 @@ function adjustNetworkPhysicsRuntime() {
     });
   });
 })();
+
 

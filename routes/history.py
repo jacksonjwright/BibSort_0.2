@@ -1,4 +1,4 @@
-﻿from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from core.session import require_active_db
 from core.state import history_manager
@@ -44,7 +44,7 @@ def history_jump(req: HistoryJumpRequest):
     if not ok:
         raise HTTPException(status_code=400, detail="Could not jump to history state")
     return {
-        "graph": GraphBuilderService.build_graph_payload(db),
+        "graph": GraphBuilderService.build_graph_payload(db, include_surf_layers=set((db.get_setting("surf_layers_meta", {}) or {}).keys())),
         "can_undo": history_manager.can_undo(db),
         "can_redo": history_manager.can_redo(db),
     }
@@ -58,7 +58,7 @@ def undo_last_action():
     if not history_manager.undo(db):
         raise HTTPException(status_code=400, detail="Nothing to undo")
     return {
-        "graph": GraphBuilderService.build_graph_payload(db),
+        "graph": GraphBuilderService.build_graph_payload(db, include_surf_layers=set((db.get_setting("surf_layers_meta", {}) or {}).keys())),
         "can_undo": history_manager.can_undo(db),
         "can_redo": history_manager.can_redo(db),
     }
@@ -72,7 +72,8 @@ def redo_last_action():
     if not history_manager.redo(db):
         raise HTTPException(status_code=400, detail="Nothing to redo")
     return {
-        "graph": GraphBuilderService.build_graph_payload(db),
+        "graph": GraphBuilderService.build_graph_payload(db, include_surf_layers=set((db.get_setting("surf_layers_meta", {}) or {}).keys())),
         "can_undo": history_manager.can_undo(db),
         "can_redo": history_manager.can_redo(db),
     }
+

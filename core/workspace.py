@@ -120,11 +120,62 @@ class WorkspaceManager:
         self.register_project_path(target_bundle)
         return target_bundle
 
+    def import_archive_bundle(self, archive_path: str | Path) -> Path | None:
+        """Validates a .zip or zipped .bibsort file containing project.db and extracts it into workspace_dir."""
+        arc = Path(archive_path)
+        if not arc.exists() or not arc.is_file() or not zipfile.is_zipfile(arc):
+            return None
+
+        with zipfile.ZipFile(arc, "r") as zf:
+            names = [n for n in zf.namelist() if not n.startswith("__MACOSX/")]
+            db_candidates = [n for n in names if Path(n).name == "project.db" and len(Path(n).parts) <= 2]
+            if not db_candidates:
+                return None
+
+            db_entry = Path(db_candidates[0])
+            prefix = f"{db_entry.parts[0]}/" if len(db_entry.parts) == 2 else ""
+
+            base_name = arc.name
+            for suffix in (".bibsort.zip", ".zip", ".bibsort"):
+                if base_name.lower().endswith(suffix):
+                    base_name = base_name[: -len(suffix)]
+                    break
+            safe_name = "".join(c for c in base_name if c.isalnum() or c in (" ", "-", "_")).strip() or f"Imported_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+
+            target_bundle = self.workspace_dir / f"{safe_name}.bibsort"
+            if target_bundle.exists():
+                target_bundle = self.workspace_dir / f"{safe_name}_{datetime.now().strftime('%H%M%S')}.bibsort"
+            target_bundle.mkdir(parents=True, exist_ok=True)
+
+            target_resolved = target_bundle.resolve()
+            for member in names:
+                if prefix and not member.startswith(prefix):
+                    continue
+                rel_str = member[len(prefix):] if prefix else member
+                if not rel_str or rel_str.endswith("/"):
+                    continue
+                dest_path = (target_bundle / rel_str).resolve()
+                if not str(dest_path).startswith(str(target_resolved)):
+                    continue
+                dest_path.parent.mkdir(parents=True, exist_ok=True)
+                with zf.open(member) as src_f, open(dest_path, "wb") as dst_f:
+                    shutil.copyfileobj(src_f, dst_f)
+
+        (target_bundle / "pdfs").mkdir(exist_ok=True)
+        self.register_project_path(target_bundle)
+        return target_bundle
+
     def list_available_projects(self) -> list[dict]:
+        for candidate in list(self.workspace_dir.iterdir()):
+            if candidate.is_file() and candidate.suffix.lower() in (".zip", ".bibsort"):
+                extracted = self.import_archive_bundle(candidate)
+                if extracted is not None:
+                    candidate.unlink(missing_ok=True)
+
         discovered = set()
 
         for item in self.workspace_dir.glob("*.bibsort"):
-            if (item / "project.db").exists():
+            if item.is_dir() and (item / "project.db").exists():
                 discovered.add(str(item.resolve()))
 
         for recent in self._read_registry().get("recent_projects", []):
@@ -139,9 +190,12 @@ class WorkspaceManager:
             pdf_dir = bundle / "pdfs"
             source_count = 0
             try:
-                with sqlite3.connect(str(db_file)) as conn:
+                conn = sqlite3.connect(str(db_file))
+                try:
                     row = conn.execute("SELECT COUNT(*) FROM sources").fetchone()
                     source_count = row[0] if row else 0
+                finally:
+                    conn.close()
             except Exception:
                 pass
 

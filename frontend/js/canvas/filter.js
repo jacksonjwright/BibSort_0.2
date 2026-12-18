@@ -1,4 +1,4 @@
-﻿window._frozenLayerCoords = window._frozenLayerCoords || {};
+window._frozenLayerCoords = window._frozenLayerCoords || {};
 function blendNodeFauxTransparent(fgHex, ratio) {
   const bgHex = typeof window.getCanvasBgHex === "function" ? window.getCanvasBgHex() : "#0f172a";
   if (typeof blendHexOpaque === "function") return blendHexOpaque(bgHex, fgHex, ratio);
@@ -146,12 +146,12 @@ function executeCombinedFilter() {
       } else {
         const activeLayerObj = layers.find((l) => l.id === activeSurfId);
         const inActive = Boolean(
-          activeLayerObj?.nodeIds?.has(n.id) ||
+          activeLayerObj?.nodeIds?.has(String(n.id)) || activeLayerObj?.nodeIds?.has(n.id) || String(activeLayerObj?.anchorId || "") === String(n.id) ||
           nodeLayerIds.includes(activeSurfId) ||
           activeSurfEdgeNodes.has(String(n.id))
         );
         const inAncestorPane = immediateParentId === "root" ? isBaseNode : (immediateParentId ? nodeLayerIds.includes(immediateParentId) : false);
-        isVisibleInLayerStack = inActive || inAncestorPane;
+        isVisibleInLayerStack = inActive;
         isActivePaneNode = inActive;
       }
     }
@@ -173,7 +173,7 @@ function executeCombinedFilter() {
     const borderAlpha = paneScale * ((isFocused || isCitNeighbor || (!focusNodeId && isHighlighted))
       ? 1.0
       : (!inTimeWindow ? 0.08 : (isOntNeighbor ? 0.36 : 0.14)));
-    const labelAlpha = isFrozenLowerPane
+    const labelAlpha = !isActivePaneNode
       ? 0
       : ((isFocused || isCitNeighbor || (!focusNodeId && isHighlighted))
           ? 1.0
@@ -202,6 +202,8 @@ function executeCombinedFilter() {
           border: baseColor,
         },
       },
+      _origLabel: (n._origLabel !== undefined ? n._origLabel : (n.label || "")),
+      label: isActivePaneNode ? (n._origLabel !== undefined ? n._origLabel : (n.label || "")) : "",
       font: getActiveNodeFontSpec(labelAlpha),
     });
   });
@@ -230,6 +232,10 @@ function executeCombinedFilter() {
     renderSidebarMetadata(null);
   }
 }
+
+
+
+
 
 
 

@@ -1,4 +1,4 @@
-﻿import json, re
+import json, re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -66,7 +66,7 @@ class ClaimProvenanceService:
         for tier, block in tiers:
             for sent in re.split(r"(?<=[.!?])\s+", re.sub(r"\s+", " ", block)):
                 sent = sent.strip()
-                if not (28 <= len(sent) <= 340) or sent.lower() in seen:
+                if not (28 <= len(sent) <= 950) or sent.lower() in seen:
                     continue
                 nums = [m for m in METRIC_RE.finditer(sent) if not re.fullmatch(r"(?:19|20)\d{2}", (m.group("value") or m.group("pct") or "").strip())]
                 if not nums and not CUE_RE.search(sent):
@@ -99,14 +99,85 @@ class ClaimProvenanceService:
         ex = json.loads(src.get("strata_manifest_json") or "{}")
         return {"schema": "bibsort-provenance-v1", "exported_at": datetime.now(timezone.utc).isoformat(), "paper": {k: src.get(k) or "" for k in ("id", "cite_key", "title", "authors", "year", "doi")}, "workflow": ex.get("workflow") or [], "claims": [{"id": c["id"], "claim": c["claim_text"], "metric": c["metric_label"], "value": c["metric_value"], "evidence": c["evidence_quote"], "target": c["workflow_step"], "status": c["verification_status"]} for c in db.get_source_claims(source_id)]}
 
+    EMPIRICAL_GATE_RE = re.compile(
+        r"\b(randomi[sz]ed|double[- ]blind|placebo[- ]controlled|clinical\s+trial|cohort|cross[- ]sectional|"
+        r"longitudinal|case[- ]control|participants|patients\s+were|n\s*=\s*\d+|rodent\s+model|in\s+vivo|survey\s+of)\b",
+        re.I,
+    )
 
+    @classmethod
+    def is_empirical_source(cls, source_row: dict, existing_tags: list[str] | None = None) -> bool:
+        tags = set(existing_tags or [])
+        if "#Meta:Empirical_Evidence" in tags or "#Type:Empirical_Study" in tags or "#Medium:Empirical_Study" in tags or "#Type:Clinical_Trial" in tags:
+            return True
+        if any(t in tags for t in ("#Type:Theoretical_Conceptual", "#Type:Review_Synthesis", "#Medium:Theoretical_Conceptual", "#Medium:Review_Synthesis")):
+            return False
+        blob = f"{source_row.get('title') or ''} {source_row.get('abstract') or ''} {source_row.get('quotes') or ''}"
+        return bool(cls.EMPIRICAL_GATE_RE.search(blob) or SAMPLE_RE.search(blob))
 
+    @classmethod
+    def extract_structured_evidence(cls, source_row: dict, db=None, bundle_dir: Path | None = None) -> dict:
+        pdf_text = ""
+        pdf_name = (source_row.get("pdf_filename") or "").strip()
+        if pdf_name and bundle_dir and (Path(bundle_dir) / "pdfs" / pdf_name).exists():
+            try:
+                from services.pdf_parser import PDFParser
+                parsed = PDFParser.extract_document(Path(bundle_dir) / "pdfs" / pdf_name)
+                pdf_text = (parsed.get("body_text") or "").strip()[:24000]
+            except Exception:
+                pass
 
+        context = "\n".join(x for x in [source_row.get("title") or "", source_row.get("abstract") or "", source_row.get("quotes") or "", pdf_text] if x).strip()
+        mode = db.get_setting("nlp_provider", "llm_bridge") if db else "local_lite"
+        key = (db.get_setting("llm_api_key", "") if db else "").strip()
+        url = (db.get_setting("llm_base_url", "https://googleapis.com") if db else "").strip()
+        mdl = (db.get_setting("llm_model", "gemini-3.5-flash-lite") if db else "").strip()
 
+        if mode == "llm_bridge" and (key or "localhost" in url or "127.0.0.1" in url):
+            try:
+                from services.nlp.llm_bridge import OpenAICompatibleLLMProvider
+                llm = OpenAICompatibleLLMProvider(base_url=url, model=mdl, api_key=key)
+                prompt = (
+                    "Extract a structured PICO / empirical study evidence table from this scholarly paper. "
+                    "Return JSON strictly with keys: study_design, sample_population, intervention, comparator, follow_up, primary_outcome, key_metric, supporting_quote.\n\n"
+                    f"Paper:\n{context[:14000]}"
+                )
+                res = llm._chat_json(prompt, timeout=45)
+                if isinstance(res, dict) and any(res.values()):
+                    return {
+                        "study_design": str(res.get("study_design") or "").strip(),
+                        "sample_population": str(res.get("sample_population") or "").strip(),
+                        "intervention": str(res.get("intervention") or "").strip(),
+                        "comparator": str(res.get("comparator") or "").strip(),
+                        "primary_outcome": str(res.get("primary_outcome") or "").strip(),
+                        "key_metric": str(res.get("key_metric") or "").strip(),
+                        "follow_up": str(res.get("follow_up") or "").strip(),
+                        "supporting_quote": str(res.get("supporting_quote") or "").strip(),
+                        "field_quotes": {str(k): str(v).strip() for k, v in (res.get("field_quotes") or {}).items() if v},
+                    }
+            except Exception as exc:
+                print(f"[EVIDENCE LLM FALLBACK] {exc}")
 
+        # Deterministic offline extraction fallback
+        clean = re.sub(r"\s+", " ", context)
+        sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", clean) if len(s.strip()) >= 25]
+        design_m = re.search(r"\b(phase\s*\d[^.;,]*trial|double[- ]blind[^.;,]*trial|randomi[sz]ed[^.;,]*trial|cohort\s+study|cross[- ]sectional\s+study|case[- ]control\s+study|rodent\s+model)\b", clean, re.I)
+        samples = cls.extract_cohort_samples(source_row, bundle_dir=bundle_dir)
+        sample_str = ", ".join(f"{s['group']} (n={s['n']})" for s in samples[:3])
+        metric_sents = [s for s in sents if METRIC_RE.search(s)]
+        outcome_sents = [s for s in sents if re.search(r"\b(primary\s+end\s*point|primary\s+outcome|assessed|measured|score)\b", s, re.I)]
+        conc_sents = [s for s in sents if re.search(r"\b(conclud|resulted\s+in|no\s+positive|no\s+evidence|significantly\s+improv)\b", s, re.I)]
 
-
-
+        return {
+            "_offline_fallback": True,
+            "study_design": design_m.group(0) if design_m else "Empirical Study",
+            "sample_population": sample_str,
+            "intervention": "",
+            "comparator": "Placebo / Control" if re.search(r"\bplacebo\b", clean, re.I) else "",
+            "primary_outcome": outcome_sents[0][:220] if outcome_sents else "",
+            "key_metric": metric_sents[0][:220] if metric_sents else "",
+            "supporting_quote": (conc_sents[0] if conc_sents else (metric_sents[0] if metric_sents else (sents[0] if sents else "")))[:450],
+        }
 
 
 

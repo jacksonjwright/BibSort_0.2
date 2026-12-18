@@ -1,4 +1,4 @@
-﻿async function refreshHistoryButtons() {
+async function refreshHistoryButtons() {
   try {
     const res = await fetch("/api/history/status");
     const st = await res.json();
@@ -31,6 +31,11 @@ async function performUndo() {
     if (!res.ok) { showToast(payload.detail || "Nothing to undo"); return; }
     if (payload.graph) {
       applyGraphState(payload.graph, false);
+      if (typeof window.syncSurfLayersFromGraphPayload === "function") window.syncSurfLayersFromGraphPayload(payload.graph);
+      if (typeof window.switchSurfLayer === "function") await window.switchSurfLayer(window._surfLayersState?.activeLayerId || "root");
+      if (window._surfCandidateModalState?.sourceId && typeof window.renderSurfLayerMembershipBar === "function") window.renderSurfLayerMembershipBar(window._surfCandidateModalState.sourceId);
+      if (typeof executeCombinedFilter === "function") executeCombinedFilter();
+      if (typeof buildOntologyTree === "function" && window.graphState?.all_tags) buildOntologyTree(window.graphState.all_tags);
       restoreOpenInspectorAfterHistory();
       showToast("Undid last action");
     }
@@ -52,6 +57,11 @@ async function performRedo() {
     if (!res.ok) { showToast(payload.detail || "Nothing to redo"); return; }
     if (payload.graph) {
       applyGraphState(payload.graph, false);
+      if (typeof window.syncSurfLayersFromGraphPayload === "function") window.syncSurfLayersFromGraphPayload(payload.graph);
+      if (typeof window.switchSurfLayer === "function") await window.switchSurfLayer(window._surfLayersState?.activeLayerId || "root");
+      if (window._surfCandidateModalState?.sourceId && typeof window.renderSurfLayerMembershipBar === "function") window.renderSurfLayerMembershipBar(window._surfCandidateModalState.sourceId);
+      if (typeof executeCombinedFilter === "function") executeCombinedFilter();
+      if (typeof buildOntologyTree === "function" && window.graphState?.all_tags) buildOntologyTree(window.graphState.all_tags);
       restoreOpenInspectorAfterHistory();
       showToast("Redid action");
     }
@@ -127,6 +137,11 @@ window.jumpActionHistory = async function (direction, index) {
     if (!res.ok) return showToast(payload.detail || "Could not jump history");
     if (payload.graph) {
       applyGraphState(payload.graph, false);
+      if (typeof window.syncSurfLayersFromGraphPayload === "function") window.syncSurfLayersFromGraphPayload(payload.graph);
+      if (typeof window.switchSurfLayer === "function") await window.switchSurfLayer(window._surfLayersState?.activeLayerId || "root");
+      if (window._surfCandidateModalState?.sourceId && typeof window.renderSurfLayerMembershipBar === "function") window.renderSurfLayerMembershipBar(window._surfCandidateModalState.sourceId);
+      if (typeof executeCombinedFilter === "function") executeCombinedFilter();
+      if (typeof buildOntologyTree === "function" && window.graphState?.all_tags) buildOntologyTree(window.graphState.all_tags);
       if (typeof restoreOpenInspectorAfterHistory === "function") restoreOpenInspectorAfterHistory();
       showToast(direction === "redo" ? "Fast-forwarded history" : "Reverted to selected state");
     }
@@ -143,3 +158,7 @@ document.addEventListener("click", (e) => {
     pop.classList.add("hidden");
   }
 });
+
+
+
+

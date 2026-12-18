@@ -1,4 +1,4 @@
-﻿window.activeDraggingAnchorId = null;
+window.activeDraggingAnchorId = null;
 window._hoveredClusterTag = null;
 window._labelRafStarted = false;
 
@@ -80,14 +80,11 @@ function buildFloatingLabels() {
     const dimmedColor = hexToRgba(hexColor, lcfg.dimmedOpacity);
 
     const div = document.createElement("div");
-    div.className = "floating-cluster-label";
+    div.className = "floating-cluster-label tag-pill";
     div.style.color = baseColor;
-    const isLight = window.isCanvasLightTheme();
-    div.style.background = isLight ? "rgba(250, 248, 249, 0.84)" : "rgba(15, 19, 28, 0.78)";
-    div.style.border = isLight ? "1px solid rgba(15, 23, 42, 0.14)" : "1px solid rgba(148, 163, 184, 0.20)";
-    div.style.padding = "2px 8px";
-    div.style.borderRadius = "4px";
-    div.style.backdropFilter = "blur(4px)";
+    div.style.setProperty("--label-accent", rawHex);
+    div.style.setProperty("--label-tint-glass", hexToRgba(rawHex, 0.22));
+    div.style.borderColor = rawHex;
     div.style.transform = "translate(-50%, -50%)";
     div.innerText = cleanText;
     div.setAttribute("data-clean-text", cleanText);
@@ -187,24 +184,45 @@ function updateFloatingLabelVisualStates(selectedSet) {
     });
   }
 
+  const activeLayer = window._surfLayersState?.activeLayerId || "root";
+  let visibleTagSet = null;
+  if (activeLayer !== "root" && window.visNodes && window.graphState?.metadata) {
+    visibleTagSet = new Set();
+    const metaMap = window.graphState.metadata;
+    window.visNodes.get().forEach((n) => {
+      if (!n.hidden && !n.is_anchor && metaMap[n.id]) {
+        (metaMap[n.id].tags || []).forEach((t) => visibleTagSet.add(t));
+      }
+    });
+  }
+
   for (const labelDiv of overlay.children) {
     const targetTag = labelDiv.getAttribute("data-tag-target");
+    if (visibleTagSet && !visibleTagSet.has(targetTag)) {
+      labelDiv.style.display = "none";
+      continue;
+    }
+    labelDiv.style.display = "";
     const baseColor = labelDiv.getAttribute("data-base-color");
     const activeColor = labelDiv.getAttribute("data-active-color");
     const dimmedColor = labelDiv.getAttribute("data-dimmed-color");
 
     if (hasSelection) {
       if (selectedSet.has(targetTag)) {
+        labelDiv.style.opacity = "1";
         labelDiv.style.transform = "translate(-50%, -50%) scale(1.07)";
         labelDiv.style.color = activeColor;
       } else if (applicableTags.has(targetTag)) {
+        labelDiv.style.opacity = "0.92";
         labelDiv.style.transform = "translate(-50%, -50%) scale(1.0)";
         labelDiv.style.color = baseColor;
       } else {
+        labelDiv.style.opacity = "0.22";
         labelDiv.style.transform = "translate(-50%, -50%) scale(0.97)";
         labelDiv.style.color = dimmedColor;
       }
     } else {
+      labelDiv.style.opacity = "1";
       labelDiv.style.transform = "translate(-50%, -50%) scale(1.0)";
       labelDiv.style.color = baseColor;
     }
@@ -227,7 +245,7 @@ function slideFloatingOverlayLabels() {
   const metadata = window.graphState.metadata || {};
   const clustersMap = {};
 
-  const visibleNodes = allNodes.filter((n) => !n.is_anchor && n.opacity !== 0.1);
+  const visibleNodes = allNodes.filter((n) => !n.is_anchor && !n.hidden && n.opacity !== 0.1);
   if (visibleNodes.length === 0) return;
 
   const positions = window.network.getPositions(visibleNodes.map((n) => n.id));
@@ -472,6 +490,11 @@ window.addEventListener("mouseup", () => {
   }
   updateFloatingLabelVisualStates(window.selectedTreeTags || new Set());
 });
+
+
+
+
+
 
 
 

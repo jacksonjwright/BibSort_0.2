@@ -1,4 +1,30 @@
-﻿window.selectNodeFromSidebar = function (targetId) {
+window.enrichSingleSourceFromInspector = async function (sourceId, btn) {
+  if (!sourceId) return;
+  const origHtml = btn ? btn.innerHTML : "";
+  if (btn) { btn.disabled = true; btn.style.color = "var(--accent)"; btn.style.opacity = "0.65"; }
+  try {
+    const res = await fetch("/api/curate/enrich-source", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ source_id: sourceId }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Enrichment failed");
+    if (data.graph && typeof applyGraphState === "function") applyGraphState(data.graph, false);
+    if (typeof renderSidebarMetadata === "function") renderSidebarMetadata(sourceId);
+    const r = data.result || {};
+    const msg = r.retracted
+      ? "WARNING: OpenAlex flagged this paper as RETRACTED!"
+      : ("Enriched metadata, linked " + (r.linked_citations || 0) + " citation(s)" + (r.pdf_fetched ? " + attached OA PDF" : " (no free OA PDF found)") + ".");
+    if (typeof showToast === "function") showToast(msg, 0, { persistent: true, sourceId: sourceId, tone: r.retracted ? "danger" : "success" });
+  } catch (err) {
+    if (typeof showToast === "function") showToast(err.message, 4500);
+  } finally {
+    if (btn) { btn.disabled = false; btn.style.opacity = "1"; btn.style.color = ""; if (origHtml) btn.innerHTML = origHtml; }
+  }
+};
+
+window.selectNodeFromSidebar = function (targetId) {
   if (!targetId) return;
   window.activeSelectedNode = targetId;
   window.activeInspectedTag = null;
@@ -46,7 +72,7 @@ const atts = Array.isArray(data.attachments) && data.attachments.length > 0
     : (data.pdf_filename ? [{ stored_name: data.pdf_filename, display_name: data.pdf_filename }] : []);
 const pdfHtml = `
     <div style="position:relative;display:inline-flex;align-items:center;" onclick="event.stopPropagation()">
-      <button type="button" class="btn btn-sm btn-outline" style="padding:3px 7px;display:inline-flex;align-items:center;gap:4px;margin:0;flex-shrink:0;" title="Attached PDFs & files (${atts.length})"  onclick="toggleSidebarFilesMenu(event)" title="View, open, or upload attached files"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 1.5H4a1.5 1.5 0 0 0-1.5 1.5v10A1.5 1.5 0 0 0 4 14.5h8a1.5 1.5 0 0 0 1.5-1.5V5.5L9.5 1.5z"/><polyline points="9.5 1.5 9.5 5.5 13.5 5.5"/></svg><span style="font-size:10.5px;font-family:var(--font-mono, monospace);">(${atts.length})</span></button>
+      <button type="button" class="btn btn-sm btn-outline" style="height:22px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;margin:0;flex-shrink:0;${atts.length > 0 ? "color:var(--accent);" : ""}" title="${atts.length > 0 ? `Attached documents (${atts.length}) — click to open or manage` : "Attach or view PDFs"}" onclick="toggleSidebarFilesMenu(event)"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="${atts.length > 0 ? "var(--accent)" : "currentColor"}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 1.5H4a1.5 1.5 0 0 0-1.5 1.5v10A1.5 1.5 0 0 0 4 14.5h8a1.5 1.5 0 0 0 1.5-1.5V5.5L9.5 1.5z"/><polyline points="9.5 1.5 9.5 5.5 13.5 5.5"/></svg></button>
       <div id="sidebar-files-popover" class="hidden" style="position:absolute;right:0;top:calc(100% + 4px);width:290px;background:var(--bg-panel);border:1.5px solid var(--border-hard);box-shadow:0 12px 32px rgba(0,0,0,0.28);padding:8px;z-index:90;font-size:11px;">
         <div style="font-size:9.5px;font-weight:700;text-transform:uppercase;color:var(--text-muted);margin-bottom:5px;">Attached Documents (${atts.length})</div>
         ${atts.length === 0
@@ -80,7 +106,7 @@ const pdfHtml = `
 
 
   const palette = window.graphState.palette || {};
-  const visibleTags = (data.tags || []).filter((t) => !t.startsWith("#Meta:"));
+  const visibleTags = (data.tags || []).filter((t) => t === "#Meta:Empirical_Evidence" || t === "#Meta:Open_Access" || !t.startsWith("#Meta:"));
   const pillsHtml = visibleTags.map((t) => {
     const col = palette[t] || "#94a3b8";
     const bg = hexToRgba(col, 0.22);
@@ -152,15 +178,21 @@ const pdfHtml = `
       <span style="color:var(--text-muted);font-size:11px;font-weight:500;letter-spacing:0;text-transform:none;min-width:68px;display:inline-block;white-space:nowrap;flex-shrink:0;cursor:default;">Record #${data.row_index}
       </span>
       <div style="display:flex;align-items:center;gap:4px;flex-wrap:nowrap;">
-        <button type="button" id="sidebar-claims-jump-badge" class="btn btn-sm btn-outline" style="height:22px;padding:0 6px;font-size:10.5px;font-weight:500;line-height:1;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;flex-shrink:0;" onclick="document.getElementById('sidebar-claims-provenance-host')?.scrollIntoView({behavior:'smooth'})">Claims (0)</button>
-        
         <button type="button" class="btn btn-sm btn-outline" style="height:22px;padding:0 6px;font-size:10.5px;font-weight:500;line-height:1;display:inline-flex;align-items:center;justify-content:center;" onclick="toggleMetadataEditor()" title="Edit citation metadata"><svg width="16" height="10" viewBox="0 0 18 10" fill="currentColor"><rect x="0.5" y="1.5" width="2.6" height="7" rx="1.2"/><rect x="4.1" y="1.5" width="8.4" height="7" rx="0.5"/><polygon points="13.5,1.5 17.5,5 13.5,8.5"/></svg></button>
-        <button type="button" class="btn btn-sm btn-outline" style="height:22px;padding:0 6px;font-size:10.5px;font-weight:500;line-height:1;display:inline-flex;align-items:center;justify-content:center;" data-node="${escapeHtml(nodeId)}" onclick="surfBibliographyForNode(this.dataset.node)" title="Surf bibliography into a new layer"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="8 1.5 14.5 5 8 8.5 1.5 5 8 1.5"/><polyline points="1.5 8.2 8 11.7 14.5 8.2"/><polyline points="1.5 11.4 8 14.9 14.5 11.4"/></svg></button>
+        ${(() => {
+          const apiOnline = window._bibsortScholarlyApiState?.enabled !== false;
+          const dimStyle = apiOnline ? "" : "opacity:0.42;";
+          const enrTip = apiOnline ? "Enrich DOI, abstract, citations & fetch OA PDF" : "Scholarly APIs offline — click to open API Connector";
+          const surfTip = apiOnline ? "Surf bibliography into a new layer" : "Scholarly APIs offline — click to open API Connector";
+          return `<button type="button" id="inspector-enrich-source-btn" class="btn btn-sm btn-outline" style="height:22px;padding:0 6px;font-size:10.5px;line-height:1;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;${dimStyle}" data-node="${escapeHtml(nodeId)}" onclick="if(window._bibsortScholarlyApiState?.enabled===false){event.stopPropagation();if(typeof toggleScholarlyApiPopover==='function')toggleScholarlyApiPopover(true);return;}enrichSingleSourceFromInspector(this.dataset.node, this)" title="${enrTip}"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.2"/><ellipse cx="8" cy="8" rx="2.8" ry="6.2"/><line x1="1.8" y1="8" x2="14.2" y2="8"/></svg></button>` +
+                 `<button type="button" id="inspector-surf-source-btn" class="btn btn-sm btn-outline" style="height:22px;padding:0 6px;font-size:10.5px;font-weight:500;line-height:1;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;${dimStyle}" data-node="${escapeHtml(nodeId)}" onclick="if(window._bibsortScholarlyApiState?.enabled===false){event.stopPropagation();if(typeof toggleScholarlyApiPopover==='function')toggleScholarlyApiPopover(true);return;}surfBibliographyForNode(this.dataset.node)" title="${surfTip}"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="8 1.5 14.5 5 8 8.5 1.5 5 8 1.5"/><polyline points="1.5 8.2 8 11.7 14.5 8.2"/><polyline points="1.5 11.4 8 14.9 14.5 11.4"/></svg></button>`;
+        })()}
         ${pdfHtml}
         <button type="button" id="inspector-delete-record-btn" class="btn btn-sm" style="padding:3px 6px;display:inline-flex;align-items:center;justify-content:center;border:1px solid rgba(220,38,38,0.68);color:#f87171;background:rgba(220,38,38,0.14);border-radius:3px;cursor:pointer;flex-shrink:0;" onmouseenter="this.style.background='rgba(220,38,38,0.26)';this.style.borderColor='#ef4444'" onmouseleave="this.style.background='rgba(220,38,38,0.14)';this.style.borderColor='rgba(220,38,38,0.68)'" data-node="${escapeHtml(nodeId)}" data-title="${escapeHtml(data.title)}" onclick="deleteSourceRecord(this.dataset.node, this.dataset.title)" title="Delete this citation from project"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="2.5 4.5 13.5 4.5"/><path d="M6 4.5V2.8a.8.8 0 0 1 .8-.8h2.4a.8.8 0 0 1 .8.8v1.7"/><path d="M4 4.5l.7 8.7a1 1 0 0 0 1 .8h4.6a1 1 0 0 0 1-.8l.7-8.7"/><line x1="6.7" y1="7.2" x2="6.7" y2="11.2"/><line x1="9.3" y1="7.2" x2="9.3" y2="11.2"/></svg></button>
       </div>
     </div>
 
+        ${(data.tags || []).includes("#Meta:Retracted") ? `<div style="margin-bottom:10px;padding:7px 9px;background:rgba(220,38,38,0.16);border:1.5px solid #ef4444;border-radius:4px;color:#fca5a5;font-size:11.5px;font-weight:700;">⚠ RETRACTED PAPER — Flagged by OpenAlex retraction scan.</div>` : ""}
         <div id="sidebar-meta-editor" class="hidden" style="margin-bottom:12px;padding:9px;background:var(--bg-elevated);border:1.5px solid var(--accent);">
       <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:var(--accent);margin-bottom:6px;">Edit Citation Metadata</div>
       <label class="field-label" style="font-size:10px;">Title</label>
@@ -214,8 +246,9 @@ const pdfHtml = `
       <div class="tag-grid">${pillsHtml || `<span class="muted">No tags assigned yet.</span>`}</div>
     </div>
 
+    <div id="inspector-evidence-table-host"></div>
+
     <div style="margin-top:18px;padding-top:12px;border-top:1px dashed var(--border-dim);">
-      <div style="margin-top:18px;padding-top:12px;border-top:1px dashed var(--border-dim);">
       <div class="meta-label" style="margin-bottom:8px;">Catalogued Claims &amp; Workflow Provenance</div>
       <div id="sidebar-claims-provenance-host"></div>
     </div>
@@ -225,6 +258,9 @@ const pdfHtml = `
       ${edgeCardsHtml}
     </div>
   `;
+  if (typeof window.renderInspectorEvidenceSection === "function") {
+    window.renderInspectorEvidenceSection(nodeId, data);
+  }
   if (typeof window.loadAndRenderSourceProvenance === "function") {
     window.loadAndRenderSourceProvenance(nodeId);
   }
@@ -464,6 +500,22 @@ function renderAllCitationsDirectory(container) {
         </div>
       `).join("");
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

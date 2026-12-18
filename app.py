@@ -1,4 +1,4 @@
-﻿from pathlib import Path
+from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -10,6 +10,7 @@ from routes.ontology import router as ontology_router
 from routes.provenance import router as provenance_router
 from routes.projects import router as projects_router
 from routes.history import router as history_router
+from routes.discovery import router as discovery_router
 from core.session import require_active_db
 from core.state import history_manager
 
@@ -34,6 +35,7 @@ async def snapshot_before_mutation(request, call_next):
             lbl = (
                 "Delete Surf Layer" if (request.method == "DELETE" and "/surf-layer/" in p) else
                 "Spawn / Update Surf Layer" if "/surf-commit" in p else
+                "Assign Layer Membership" if "/surf-membership" in p else
                 "Reorder Surf Layers" if "/surf-layers/reorder" in p else
                 "Update Layer Physics" if "/surf-layers/physics" in p else
                 "Run Synthesis Pipeline" if "/pipeline/" in p else
@@ -58,6 +60,7 @@ app.include_router(ontology_router)
 app.include_router(provenance_router)
 app.include_router(curation_router)
 app.include_router(history_router)
+app.include_router(discovery_router)
 
 
 @app.get("/favicon.ico", include_in_schema=False)
@@ -78,6 +81,9 @@ def serve_index():
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("app:app", host="127.0.0.1", port=8000, reload=True)
+
+
+
 
 
 

@@ -1,4 +1,4 @@
-﻿window.showOntologyTreeWeights = false;
+window.showOntologyTreeWeights = false;
 window.selectedTreeTags = new Set();
 window.ontologyTreeSortMode = localStorage.getItem("bibsort_tree_sort") || "alpha"; // "alpha" | "count"
 
@@ -119,7 +119,7 @@ async function toggleHideTreePrefix(e, prefix, shouldHide) {
     }
     applyGraphState(data.graph, false);
     if (window.activeSelectedNode) renderSidebarMetadata(window.activeSelectedNode);
-    showToast(shouldHide ? `Hidden "${prefix}" & all leaves` : `Restored "${prefix}" & all leaves`);
+    showToast(shouldHide ? `Unweighted "${prefix}" & all leaves` : `Weighted "${prefix}" & all leaves`);
   }
 }
 
@@ -178,8 +178,16 @@ function updateTreeTriggerLabel() {
 }
 function countPapersMatchingPrefix(prefix) {
   const metadata = window.graphState?.metadata || {};
+  const actLayer = window._surfLayersState?.activeLayerId || "root";
+  let visibleIds = null;
+  if (actLayer !== "root" && window.visNodes) {
+    visibleIds = new Set(
+      window.visNodes.get().filter((n) => !n.hidden && !n.is_anchor).map((n) => String(n.id))
+    );
+  }
   let count = 0;
   Object.values(metadata).forEach((meta) => {
+    if (visibleIds && !visibleIds.has(String(meta.id))) return;
     const tags = meta.tags || [];
     if (tags.some((t) => t === prefix || t.startsWith(prefix + ":"))) {
       count += 1;
@@ -257,9 +265,9 @@ function buildOntologyTree(allTags) {
         : basePill + "border:1px solid var(--border-dim);background:var(--bg-input);color:var(--text-muted);font-weight:600;";
 
       const hideBtn = `<button type="button" style="${pillStyle}"
-        title="${isHidden ? "Show tag/branch in graph weights" : "Hide tag/branch from graph weights"}"
+        title="${isHidden ? "Weight tag/branch in graph" : "Unweight tag/branch from graph"}"
         data-prefix="${escapeHtml(item._prefix)}"
-        onclick="toggleHideTreePrefix(event, this.dataset.prefix, ${!isHidden})">${isHidden ? "Show" : "Hide"}</button>`;
+        onclick="toggleHideTreePrefix(event, this.dataset.prefix, ${!isHidden})">${isHidden ? "Off" : "On"}</button>`;
 
       const savedMap = (() => {
         try { return JSON.parse(window.graphState?.settings?.axis_weights || "{}"); } catch (_) { return {}; }
@@ -449,6 +457,11 @@ window.toggleOntologyTreeWeights = function (e) {
   if (btn) btn.style.fontWeight = window.showOntologyTreeWeights ? "700" : "";
   if (typeof buildOntologyTree === "function") buildOntologyTree(window.graphState?.all_tags || []);
 };
+
+
+
+
+
 
 
 

@@ -1,4 +1,4 @@
-﻿(function () {
+(function () {
   window._circuitState = { offline_tax: true, online_sync: false, genai_llm: false, llm_audit: false, claim_prov: true };
   window._lastPipelineReceipt = "";
   window._healingSuggestions = [];
@@ -272,6 +272,8 @@
     }
   };
 })();
+
+
 
 
 

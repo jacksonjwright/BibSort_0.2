@@ -1,4 +1,4 @@
-﻿(function () {
+(function () {
   window._hoveredNodeId = null;
   window._nodeSpawnTimestamps = new Map();
   window._unreadEditedNodes = new Set();
@@ -19,7 +19,7 @@
       if (String(id).startsWith("physics_anchor_")) return;
       window._nodeSpawnTimestamps.set(id, now + (stagger ? Math.min(idx * 8, 360) : 0));
     });
-    if (typeof kickGpuDoorbell === "function") kickGpuDoorbell();
+    if (typeof kickGpuDoorbell === "function") kickGpuDoorbell(); if (typeof window.renderNotificationHud === "function") window.renderNotificationHud();
   };
 
   window.markNodesEditedBeacon = function (nodeIds) {
@@ -32,7 +32,7 @@
       window._nodeSpawnTimestamps.set(sid, performance.now());
       added = true;
     });
-    if (added && window.network) window.network.redraw();
+    if (added && window.network) window.network.redraw(); if (typeof window.renderNotificationHud === "function") window.renderNotificationHud();
   };
 
   window.acknowledgeNodeBeacon = function (nodeId) {
@@ -40,7 +40,7 @@
     const sid = String(nodeId);
     if (window._unreadEditedNodes.delete(sid)) {
       window._nodeSpawnTimestamps.delete(sid);
-      if (typeof kickGpuDoorbell === "function") kickGpuDoorbell();
+      if (typeof kickGpuDoorbell === "function") kickGpuDoorbell(); if (typeof window.renderNotificationHud === "function") window.renderNotificationHud();
     }
   };
 
@@ -83,6 +83,7 @@
     for (const id of memberIds) {
       if (positions[id]) {
         const nodeObj = window.visNodes.get(id);
+        if (!nodeObj || nodeObj.hidden) continue;
         pts.push({ x: positions[id].x, y: positions[id].y, r: Number(nodeObj?.size || 15) });
       }
     }
@@ -184,6 +185,8 @@
     requestAnimationFrame(step);
   };
 })();
+
+
 
 
 

@@ -1,5 +1,6 @@
-﻿(function () {
+(function () {
   const DEFS = [
+    { id: "discover", icon: "⌕", title: "Research: Find Papers & Ask Library", backdropId: "discovery-modal", bodySel: ".modal-body", headerSel: ".modal-header", defaultDocked: false },
     { id: "tree", icon: "⑂", title: "Ontology Tree", panelId: "sidebar-tree-dock", bodySel: "#ontology-tree-body", headerSel: "#sidebar-tree-header", defaultDocked: true },
     { id: "inspector", icon: "▤", title: "Inspector", panelId: "sidebar-inspector-dock", bodySel: "#sidebar-content", headerSel: "#sidebar-inspector-header", defaultDocked: true },
     { id: "preferences", icon: "◐", title: "Preferences & Themes", backdropId: "settings-modal", bodySel: ".modal-body", headerSel: ".modal-header", defaultDocked: false },
@@ -98,7 +99,30 @@
       sep.style.cssText = "width:20px;height:1px;background:var(--border-hard);margin:2px 0;flex-shrink:0;";
       rail.appendChild(sep);
 
+      const aiBtn = document.createElement("button");
+      aiBtn.type = "button";
+      aiBtn.id = "left-rail-btn-ai";
+      aiBtn.title = "AI Provider & Keys (Offline)";
+      aiBtn.textContent = "◈";
+      aiBtn.style.cssText = "width:28px;height:28px;border-radius:5px;border:1px solid transparent;background:transparent;color:var(--text-muted);font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;";
+      aiBtn.onclick = (e) => { e.stopPropagation(); if (typeof toggleScholarlyApiPopover === "function") toggleScholarlyApiPopover(false); if (typeof toggleTopbarApiPopover === "function") toggleTopbarApiPopover(); };
+      rail.appendChild(aiBtn);
+
+      const apiBtn = document.createElement("button");
+      apiBtn.type = "button";
+      apiBtn.id = "left-rail-btn-scholarly-api";
+      apiBtn.title = "Scholarly APIs: Online (OpenAlex, Crossref, S2 & Free PDFs)";
+      apiBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.2"/><ellipse cx="8" cy="8" rx="2.8" ry="6.2"/><line x1="1.8" y1="8" x2="14.2" y2="8"/></svg>';
+      apiBtn.style.cssText = "width:28px;height:28px;border-radius:5px;border:1px solid transparent;background:transparent;color:var(--accent);font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;";
+      apiBtn.onclick = (e) => { e.stopPropagation(); if (typeof toggleTopbarApiPopover === "function") toggleTopbarApiPopover(false); if (typeof toggleScholarlyApiPopover === "function") toggleScholarlyApiPopover(); };
+      rail.appendChild(apiBtn);
+
       DEFS.forEach((d) => {
+        if (d.id === "discover") {
+          const sep2 = document.createElement("div");
+          sep2.style.cssText = "width:20px;height:1px;background:var(--border-hard);margin:2px 0;flex-shrink:0;";
+          rail.appendChild(sep2);
+        }
         const btn = document.createElement("button");
         btn.type = "button";
         btn.id = `left-rail-btn-${d.id}`;
@@ -354,6 +378,9 @@
     if (typeof openProjectModal === "function") setTimeout(() => openProjectModal(), 40);
   });
 })();
+
+
+
 
 
 

@@ -1,4 +1,4 @@
-﻿#dashboard-wrapper { display: flex !important; flex-direction: row !important; width: 100vw !important; height: 100vh !important; overflow: hidden !important; }
+#dashboard-wrapper { display: flex !important; flex-direction: row !important; width: 100vw !important; height: 100vh !important; overflow: hidden !important; }
     #left-pane { flex: 1 1 auto !important; min-width: 0 !important; height: 100vh !important; display: flex !important; flex-direction: column !important; position: relative !important; }
     #mynetwork { flex: 1 1 auto !important; width: 100% !important; height: 100% !important; min-height: 0 !important; position: relative !important; }
     #right-sidebar { flex: 0 0 500px !important; width: 500px !important; max-width: 50vw !important; height: 100vh !important; display: flex !important; flex-direction: column !important; }
@@ -11,7 +11,7 @@
 
 #top-bar, #filter-bar { flex-wrap: wrap !important; justify-content: center !important; row-gap: 4px !important; }
 #btn-batch-pdfs { white-space: nowrap !important; flex-shrink: 0 !important; }
-#cluster-floating-labels-layer { z-index: 6 !important; }
+#cluster-floating-labels-layer { z-index: 12 !important; }
 
 /* Floating, non-blocking, draggable popup windows */
 .modal-backdrop {
@@ -275,7 +275,7 @@ body:not(.ui-cartographic) #right-sidebar {
   border-top: none !important;
   border-right: none !important;
   border-bottom: none !important;
-  border-left: 1px solid var(--border-hard) !important;
+  border-left: 1px solid var(--paper-hairline, var(--border-hard)) !important;
 }
 
 /* Glass Theme: nearly transparent top/left bars (no trim) + uniform header-style frost across all window bodies & right panel */
@@ -371,5 +371,7 @@ html[data-ui-skin] #inspector-abstract-text,
 #inspector-abstract-text {
   font-family: Arial, Helvetica, sans-serif !important;
 }
+
+
 
 
