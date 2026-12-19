@@ -17,13 +17,16 @@
       <div id="pdf-reader-header" class="tree-popover-header" style="flex:0 0 auto;height:36px;min-height:36px;display:flex;justify-content:space-between;align-items:center;padding:0 10px;box-sizing:border-box;cursor:move;">
         <div style="display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;">
           <span style="font-weight:700;white-space:nowrap;">PDF Reader</span>
+          <div style="display:inline-flex;gap:3px;flex-shrink:0;">
+            <button type="button" id="pdf-tab-sources" class="btn btn-sm btn-primary" style="padding:1px 7px;font-size:10px;" onclick="switchPdfReaderTab('sources')">Sources</button>
+            <button type="button" id="pdf-tab-draft" class="btn btn-sm btn-outline" style="padding:1px 7px;font-size:10px;" onclick="switchPdfReaderTab('audits')">Audits</button>
+          </div>
           <span id="pdf-reader-filename" class="muted" style="font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
         </div>
         <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
           <span id="pdf-zoom-badge" class="muted" onclick="setPdfReaderZoom(100)" title="Ctrl+Scroll to zoom · Click to reset 100%" style="font-size:10px;font-family:var(--font-mono);cursor:pointer;padding:0 4px;">100%</span>
           <button type="button" class="btn btn-sm btn-outline" id="pdf-fullscreen-btn" title="Toggle Fullscreen" onclick="togglePdfReaderFullscreen()">⛶</button>
-          <button type="button" class="btn btn-sm btn-outline panel-dock-btn" title="Dock into left panel" onclick="togglePdfReaderDock()">↙</button>
-          <button type="button" class="btn btn-sm btn-outline" title="Close PDF Reader" onclick="closeBuiltInPdfViewer()">✕</button>
+          <button type="button" class="btn btn-sm btn-outline panel-dock-btn" title="Dock / Undock panel" onclick="togglePdfReaderDock()">↙</button>
         </div>
       </div>
       <div id="pdf-reader-body" class="panel-scroll-body" style="flex:1 1 auto;min-height:0;overflow:auto;padding:12px;background:var(--bg-input);display:flex;flex-direction:column;align-items:center;"></div>
@@ -202,11 +205,421 @@ function paintMergedPageHighlights(pageSvg, rawRects, accentColor) {
     }).catch(() => {});
   };
 
+  
+
+
+  function findClauseBoxesResilient(words, clauseText) {
+    const qWords = String(clauseText || "").replace(/-\s+/g, "").split(/\s+/).map(normToken).filter((t) => t.length >= 3 && !/^\d+$/.test(t));
+    if (qWords.length < 2 || !words || !words.length) return [];
+    const wNorms = words.map((w) => normToken(w.text));
+    const matches = [];
+    for (let i = 0; i < wNorms.length; i++) {
+      if (!wNorms[i] || (wNorms[i] !== qWords[0] && !(wNorms[i].length >= 4 && qWords[0].startsWith(wNorms[i])))) continue;
+      let qi = 1, j = i + 1, misses = 0;
+      while (j < wNorms.length && qi < qWords.length && (j - i) <= qWords.length * 2 + 12) {
+        const wt = wNorms[j];
+        if (!wt || wt.length <= 2 || /^\d+$/.test(wt)) { j++; continue; }
+        if (wt === qWords[qi] || (wt.length >= 4 && (wt.startsWith(qWords[qi]) || qWords[qi].startsWith(wt)))) {
+          qi++;
+          misses = 0;
+        } else {
+          misses++;
+          if (misses > 3) break;
+        }
+        j++;
+      }
+      if (qi >= Math.max(2, Math.floor(qWords.length * 0.65))) {
+        matches.push(words.slice(i, j));
+        break;
+      }
+    }
+    return matches;
+  }
+
+  function findBracketedCitationBoxes(words, rawSpan) {
+    const qWords = String(rawSpan || "").replace(/-\s+/g, "").split(/\s+/).map(normToken).filter((t) => t.length >= 2);
+    if (qWords.length < 2 || !words || !words.length) return [];
+    const inBracket = new Array(words.length).fill(false);
+    let depth = 0;
+    for (let k = 0; k < words.length; k++) {
+      const raw = String(words[k].text || "");
+      if (raw.includes("[") || raw.includes("(")) depth++;
+      if (depth > 0) inBracket[k] = true;
+      if (raw.includes("]") || raw.includes(")")) depth = Math.max(0, depth - 1);
+    }
+    const wNorms = words.map((w) => normToken(w.text));
+    const matches = [];
+    for (let i = 0; i < wNorms.length; i++) {
+      if (!inBracket[i] || (!wNorms[i].startsWith(qWords[0]) && !qWords[0].startsWith(wNorms[i]))) continue;
+      let qi = 1, j = i + 1;
+      while (j < wNorms.length && qi < qWords.length && (j - i) <= qWords.length + 3) {
+        if (!inBracket[j]) break;
+        const wt = wNorms[j];
+        if (!wt) { j++; continue; }
+        if (wt === qWords[qi] || (wt.length >= 3 && (wt.startsWith(qWords[qi]) || qWords[qi].startsWith(wt)))) qi++;
+        else if (wt.length >= 2) break;
+        j++;
+      }
+      if (qi === qWords.length) {
+        matches.push(words.slice(i, j));
+        i = j - 1;
+      }
+    }
+    return matches;
+  }
+
+  window._draftPdfState = window._draftPdfState || { filename: "", draftText: "", pages: [], items: [], history: [], activeItemIdx: -1, tab: "sources" };
+
+  function ensurePdfVisibleKeepSize(el) {
+    const wasHidden = el.classList.contains("hidden") || getComputedStyle(el).display === "none";
+    el.classList.remove("hidden");
+    el.style.removeProperty("display");
+    if (wasHidden && el.parentElement?.id !== "right-sidebar" && !el.classList.contains("pdf-reader-fullscreen")) {
+      const curL = parseInt(el.style.left || "0", 10) || Math.max(48, Math.round(window.innerWidth * 0.24));
+      const curT = parseInt(el.style.top || "0", 10) || 52;
+      const curW = el.style.width && el.style.width !== "100%" ? el.style.width : "620px";
+      const curH = el.style.height && el.style.height !== "auto" ? el.style.height : "78vh";
+      window.floatPanelWindow("pdf_reader", curL, curT);
+      el.style.setProperty("width", curW, "important");
+      el.style.setProperty("height", curH, "important");
+    }
+  }
+
+  window.switchPdfReaderTab = function (tab) {
+    const prevTab = window._draftPdfState.tab;
+    window._draftPdfState.tab = tab === "audits" ? "audits" : "sources";
+    const tSrc = document.getElementById("pdf-tab-sources"), tAud = document.getElementById("pdf-tab-draft");
+    if (tSrc) tSrc.className = tab === "sources" ? "btn btn-sm btn-primary" : "btn btn-sm btn-outline";
+    if (tAud) tAud.className = tab === "audits" ? "btn btn-sm btn-primary" : "btn btn-sm btn-outline";
+    if (tab === "audits") return window.renderDraftPdfViewer();
+    if (prevTab === "sources" || !window._activePdfViewerState?.filename) {
+      if (typeof window.renderProjectPdfDirectory === "function") return window.renderProjectPdfDirectory();
+    }
+    window.openBuiltInPdfViewer(window._activePdfViewerState.filename, window._activePdfViewerState.sourceId, window._activePdfViewerState.activeQuote);
+  };
+
+  window.deleteSavedDraftAudit = function (hIdx, ev) {
+    if (ev) ev.stopPropagation();
+    const dst = window._draftPdfState;
+    const removed = (dst.history || []).splice(hIdx, 1)[0];
+    if (removed && removed.filename === dst.filename) {
+      const next = dst.history[0];
+      if (next) {
+        Object.assign(dst, { filename: next.filename, draftText: next.draftText, pages: next.pages || [], items: next.items || [], activeItemIdx: -1 });
+      } else {
+        Object.assign(dst, { filename: "", draftText: "", pages: [], items: [], activeItemIdx: -1 });
+      }
+    }
+    window.renderDraftPdfViewer();
+    if (typeof showToast === "function") showToast("Removed audited draft.", 2400);
+  };
+
+  window.removeSourcePdfFromDirectory = async function (sourceId, storedName, ev) {
+    if (ev) ev.stopPropagation();
+    try {
+      const res = await fetch(`/api/sources/${encodeURIComponent(sourceId)}/attachments/remove`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stored_name: storedName }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Failed to remove PDF");
+      if (data.graph && typeof applyGraphState === "function") applyGraphState(data.graph, false);
+      if (window._activePdfViewerState?.filename === storedName) {
+        window._activePdfViewerState = { sourceId: "", filename: "", pages: [], activeQuote: "", zoomPct: 100 };
+      }
+      if (typeof renderSidebarMetadata === "function" && window.activeSelectedNode === sourceId) renderSidebarMetadata(sourceId);
+      window.renderProjectPdfDirectory();
+      if (typeof showToast === "function") showToast("Removed PDF from project.", 2600);
+    } catch (err) {
+      if (typeof showToast === "function") showToast(err.message, 3500);
+    }
+  };
+
+  window.loadSavedDraftAudit = function (hIdx) {
+    const entry = window._draftPdfState.history[hIdx];
+    if (!entry) return;
+    Object.assign(window._draftPdfState, { filename: entry.filename, draftText: entry.draftText, pages: entry.pages || [], items: entry.items || [], activeItemIdx: -1 });
+    window.renderDraftPdfViewer();
+  };
+
+  window.handlePdfTabAuditFile = async function (inputEl) {
+    const file = inputEl?.files?.[0];
+    if (!file) return;
+    const statusEl = document.getElementById("audit-tab-status");
+    if (statusEl) statusEl.textContent = `Extracting & auditing ${file.name}...`;
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const exRes = await fetch("/api/discover/extract-draft-text", { method: "POST", body: fd });
+      const exData = await exRes.json();
+      if (!exRes.ok) throw new Error(exData.detail || "Could not read draft file");
+      Object.assign(window._draftPdfState, { filename: exData.filename || file.name, draftText: exData.text || "", pages: exData.pages || [], items: [] });
+      window.renderDraftPdfViewer();
+      await window.runPdfTabDraftAudit();
+    } catch (err) {
+      if (statusEl) statusEl.textContent = err.message;
+    } finally {
+      inputEl.value = "";
+    }
+  };
+
+  window.runPdfTabDraftAudit = async function () {
+    const box = document.getElementById("audit-tab-textarea");
+    const draft = (box ? box.value : window._draftPdfState.draftText || "").trim();
+    if (!draft) return;
+    window._draftPdfState.draftText = draft;
+    const btn = document.getElementById("audit-tab-run-btn"), statusEl = document.getElementById("audit-tab-status");
+    if (btn) { btn.disabled = true; btn.textContent = "Auditing..."; }
+    if (statusEl) statusEl.textContent = "Locating citations in draft...";
+    try {
+      const _k = (document.getElementById("topbar-api-key")?.value || document.getElementById("ont-llm-key")?.value || window._bibsortApiState?.apiKey || "").trim();
+      const _u = (document.getElementById("topbar-api-url")?.value || document.getElementById("ont-llm-url")?.value || window._bibsortApiState?.baseUrl || "").trim();
+      const _m = (document.getElementById("topbar-api-model")?.value || document.getElementById("ont-llm-model")?.value || window._bibsortApiState?.model || "").trim();
+      const res = await fetch("/api/discover/verify-draft-stream", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ draft_text: draft, llm_api_key: _k, llm_base_url: _u, llm_model: _m, rate_limit_guard: localStorage.getItem("bibsort_rate_limit_guard") !== "0" }),
+      });
+      if (!res.ok || !res.body) throw new Error("Open a project first");
+      const reader = res.body.getReader(), dec = new TextDecoder();
+      let buf = "", fname = window._draftPdfState.filename || "Pasted Draft Excerpt";
+      window._draftPdfState.filename = fname;
+
+      const saveHist = (items) => {
+        const st = { supported: 0, contradicted: 0, unverified: 0 };
+        items.forEach((x) => { st[x.verdict] = (st[x.verdict] || 0) + 1; });
+        const hist = window._draftPdfState.history || [];
+        const existingIdx = hist.findIndex((h) => h.filename === fname);
+        const rec = { filename: fname, draftText: draft, pages: window._draftPdfState.pages || [], items, stats: st, timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) };
+        if (existingIdx >= 0) hist[existingIdx] = rec; else hist.unshift(rec);
+        window._draftPdfState.history = hist;
+      };
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split("\n");
+        buf = lines.pop() || "";
+        for (const ln of lines) {
+          if (!ln.trim()) continue;
+          const msg = JSON.parse(ln);
+          if (msg.type === "init") {
+            window._draftPdfState.items = msg.items || [];
+            saveHist(window._draftPdfState.items);
+            window.renderDraftPdfViewer();
+            const stEl = document.getElementById("audit-tab-status");
+            if (stEl) stEl.textContent = `Found ${msg.total} citations — auditing in real time...`;
+          } else if (msg.type === "batch") {
+            (msg.updates || []).forEach((u) => { window._draftPdfState.items[u.idx] = u.item; });
+            saveHist(window._draftPdfState.items);
+            if (typeof window.paintDraftPageAnnotations === "function") window.paintDraftPageAnnotations();
+            const stEl = document.getElementById("audit-tab-status");
+            if (stEl) stEl.textContent = `Audited ${msg.completed} / ${msg.auditable_total} library citations...`;
+          } else if (msg.type === "done") {
+            window._draftPdfState.items = msg.items || window._draftPdfState.items;
+            saveHist(window._draftPdfState.items);
+            window.renderDraftPdfViewer();
+          }
+        }
+      }
+    } catch (err) {
+      const stEl = document.getElementById("audit-tab-status");
+      if (stEl) stEl.textContent = err.message;
+    } finally {
+      const b2 = document.getElementById("audit-tab-run-btn");
+      if (b2) { b2.disabled = false; b2.textContent = "Verify Citations"; }
+    }
+  };
+
+  window.inspectDraftClauseGroup = function (claimText) {
+    const items = (window._draftPdfState.items || []).filter((it) => (it.claim || "") === claimText);
+    const banner = document.getElementById("draft-pdf-active-banner");
+    if (!items.length || !banner) return;
+    banner.classList.remove("hidden");
+    const cardsHtml = items.map((it) => {
+      const col = it.verdict === "supported" ? "var(--status-green,#16a34a)" : (it.verdict === "contradicted" ? "#dc2626" : "#d97706");
+      const lbl = it.verdict === "supported" ? "✓ SUPPORTED" : (it.verdict === "contradicted" ? "✕ CONTRADICTED" : "? UNVERIFIED");
+      const linkBtn = it.in_library
+        ? `<button type="button" class="btn btn-sm btn-outline" style="font-size:9.5px;padding:1px 7px;flex-shrink:0;" onclick="inspectLibraryPaper('${String(it.source_id).replace(/'/g, "\'")}')">Open Source ↗</button>`
+        : `<button type="button" class="btn btn-sm btn-primary" style="font-size:9.5px;padding:1px 7px;flex-shrink:0;" onclick="openModal('discovery-modal');searchGapInDiscovery('${String(it.author + ' ' + it.year).replace(/'/g, "\'")}')">Find in OpenAlex ↗</button>`;
+      return `<div style="padding:6px 8px;border:1px solid var(--border-dim);border-left:3px solid ${col};border-radius:3px;background:var(--bg-elevated);margin-top:5px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:2px;"><div style="display:flex;align-items:center;gap:5px;min-width:0;"><span style="background:${col};color:#fff;padding:1px 5px;border-radius:3px;font-size:9px;font-weight:700;flex-shrink:0;">${lbl}</span><b style="font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${it.citation_label}${it.title ? " — " + it.title : ""}</b></div>${linkBtn}</div><div class="muted" style="font-size:10.5px;">${it.rationale}</div>${it.quote ? `<div class="provenance-quote" style="font-size:10.5px;line-height:1.35;margin-top:4px;"><span class="provenance-quote-badge" style="margin-right:4px;">❝ EVIDENCE</span>“${it.quote}”</div>` : ""}</div>`;
+    }).join("");
+    banner.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;"><div style="font-size:11px;line-height:1.4;"><b>Audited Claim (${items.length} citation${items.length === 1 ? "" : "s"}):</b> “${claimText}”</div><button type="button" class="btn btn-sm btn-outline" style="font-size:10px;padding:1px 6px;flex-shrink:0;" onclick="document.getElementById('draft-pdf-active-banner').classList.add('hidden')">✕</button></div><div style="max-height:210px;overflow-y:auto;margin-top:2px;">${cardsHtml}</div>`;
+  };
+
+  window.inspectDraftHighlightItem = function (idx) {
+    const it = window._draftPdfState.items[idx], banner = document.getElementById("draft-pdf-active-banner");
+    if (!it || !banner) return;
+    const col = it.verdict === "supported" ? "var(--status-green,#16a34a)" : (it.verdict === "contradicted" ? "#dc2626" : "#d97706");
+    const lbl = it.verdict === "supported" ? "✓ SUPPORTED" : (it.verdict === "contradicted" ? "✕ CONTRADICTED" : "? UNVERIFIED");
+    const linkBtn = it.in_library
+      ? `<button type="button" class="btn btn-sm btn-primary" style="font-size:10px;padding:2px 8px;" onclick="inspectLibraryPaper('${String(it.source_id).replace(/'/g, "\'")}')">Open Source ↗</button>`
+      : `<button type="button" class="btn btn-sm btn-primary" style="font-size:10px;padding:2px 8px;" onclick="openModal('discovery-modal');searchGapInDiscovery('${String(it.author + ' ' + it.year).replace(/'/g, "\'")}')">Find in OpenAlex ↗</button>`;
+    banner.classList.remove("hidden");
+    banner.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;"><div style="display:flex;align-items:center;gap:6px;min-width:0;"><span style="background:${col};color:#fff;padding:1px 6px;border-radius:3px;font-size:9.5px;font-weight:700;flex-shrink:0;">${lbl}</span><b style="font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${it.citation_label}${it.title ? " — " + it.title : ""}</b></div><div style="display:flex;gap:5px;flex-shrink:0;">${linkBtn}<button type="button" class="btn btn-sm btn-outline" style="font-size:10px;padding:1px 6px;" onclick="document.getElementById('draft-pdf-active-banner').classList.add('hidden')">✕</button></div></div><div class="muted" style="font-size:11px;margin-bottom:4px;">${it.rationale}</div>${it.quote ? `<div class="provenance-quote" style="font-size:11px;line-height:1.4;margin:0;"><span class="provenance-quote-badge" style="margin-right:5px;">❝ SOURCE EVIDENCE</span>“${it.quote}”</div>` : ""}`;
+  };
+
+  window.scrollToDraftCitation = function (idx) {
+    const body = document.getElementById("pdf-reader-body"), rect = body?.querySelector(`.draft-cit-rect[data-cidx="${idx}"]`);
+    window.inspectDraftHighlightItem(idx);
+    if (rect && body) {
+      const bR = body.getBoundingClientRect(), eR = rect.getBoundingClientRect();
+      body.scrollTo({ top: Math.max(0, body.scrollTop + (eR.top - bR.top) - bR.height * 0.35), behavior: "smooth" });
+    }
+  };
+
+  window.renderDraftPdfViewer = function () {
+    const el = ensurePdfReaderPanel(), body = document.getElementById("pdf-reader-body"), nameEl = document.getElementById("pdf-reader-filename"), dst = window._draftPdfState;
+    if (!el || !body) return;
+    ensurePdfVisibleKeepSize(el);
+    if (nameEl) nameEl.textContent = dst.filename ? `— ${dst.filename}` : "— Audited Papers";
+    const docSvg = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M9.5 1.5H4a1.5 1.5 0 0 0-1.5 1.5v10A1.5 1.5 0 0 0 4 14.5h8a1.5 1.5 0 0 0 1.5-1.5V5.5L9.5 1.5z"/><polyline points="9.5 1.5 9.5 5.5 13.5 5.5"/></svg>';
+    const histHtml = (dst.history || []).length
+      ? `<div style="width:100%;max-width:760px;display:flex;flex-direction:column;gap:6px;margin-bottom:10px;"><div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);padding-bottom:4px;border-bottom:1px solid var(--border-dim);">Audited Papers (${dst.history.length})</div>${dst.history.map((h, i) => { const act = h.filename === dst.filename, st = h.stats || {}; return `<div style="background:var(--bg-panel);border:1px solid ${act ? "var(--accent)" : "var(--border-dim)"};border-radius:4px;padding:7px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;" onclick="loadSavedDraftAudit(${i})"><div style="display:flex;align-items:center;gap:7px;min-width:0;"><span style="color:var(--accent);display:inline-flex;">${docSvg}</span><div style="min-width:0;"><div style="font-weight:700;font-size:11.5px;color:var(--text-bright);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${h.filename}</div><div class="muted" style="font-size:10.5px;">✓ ${st.supported || 0} Supported · ✕ ${st.contradicted || 0} Contradicted · ? ${st.unverified || 0} Unverified · ${h.timestamp || ""}</div></div></div><div style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0;"><span class="btn btn-sm ${act ? "btn-primary" : "btn-outline"}" style="font-size:10px;padding:2px 8px;">${act ? "Viewing" : "Open ↗"}</span><button type="button" class="btn btn-sm" onclick="deleteSavedDraftAudit(${i}, event)" title="Remove audited draft" style="padding:3px 6px;display:inline-flex;align-items:center;justify-content:center;border:1px solid rgba(220,38,38,0.68);color:#f87171;background:rgba(220,38,38,0.14);border-radius:3px;cursor:pointer;"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="2.5 4.5 13.5 4.5"/><path d="M6 4.5V2.8a.8.8 0 0 1 .8-.8h2.4a.8.8 0 0 1 .8.8v1.7"/><path d="M4 4.5l.7 8.7a1 1 0 0 0 1 .8h4.6a1 1 0 0 0 1-.8l.7-8.7"/><line x1="6.7" y1="7.2" x2="6.7" y2="11.2"/><line x1="9.3" y1="7.2" x2="9.3" y2="11.2"/></svg></button></div></div>`; }).join("")}</div>`
+      : "";
+    const auditBox = `<div style="width:100%;max-width:760px;margin-bottom:10px;padding:9px 10px;background:var(--bg-elevated);border:1px solid var(--border-hard);border-radius:4px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;"><span style="font-weight:700;font-size:11.5px;">Draft Citation Auditor</span><div style="display:inline-flex;gap:6px;align-items:center;"><input type="file" id="audit-tab-file-input" accept=".pdf,.txt,.md" class="hidden" onchange="handlePdfTabAuditFile(this)" /><button type="button" class="btn btn-sm btn-outline" style="font-size:10.5px;padding:2px 8px;display:inline-flex;align-items:center;gap:5px;" onclick="document.getElementById('audit-tab-file-input')?.click()">${docSvg} <span>Upload PDF</span></button><button type="button" id="audit-tab-run-btn" class="btn btn-primary btn-sm" style="font-size:10.5px;padding:2px 9px;" onclick="runPdfTabDraftAudit()">Verify Citations</button></div></div><textarea id="audit-tab-textarea" rows="2" placeholder="Upload a manuscript PDF above or paste draft text with inline citations..." style="width:100%;min-height:54px;resize:vertical;padding:6px 8px;font-size:11.5px;line-height:1.4;">${dst.draftText || ""}</textarea><div id="audit-tab-status" class="muted" style="font-size:10.5px;margin-top:4px;">${dst.items?.length ? `Audited ${(dst.items || []).length} citations — click any highlighted citation below to inspect source evidence.` : ""}</div></div>`;
+    const chips = (dst.items || []).map((it, idx) => { const col = it.verdict === "supported" ? "var(--status-green,#16a34a)" : (it.verdict === "contradicted" ? "#dc2626" : "#d97706"); return `<button type="button" class="btn btn-sm btn-outline" style="font-size:10px;padding:2px 7px;border-left:3px solid ${col};" onclick="scrollToDraftCitation(${idx})">${it.citation_label}</button>`; }).join("");
+    const cardsFallback = (!dst.pages?.length && dst.items?.length) ? `<div style="width:100%;max-width:760px;display:flex;flex-direction:column;gap:6px;">${dst.items.map((it, idx) => { const col = it.verdict === "supported" ? "var(--status-green,#16a34a)" : (it.verdict === "contradicted" ? "#dc2626" : "#d97706"); return `<div style="padding:7px 9px;border:1px solid var(--border-dim);border-left:3px solid ${col};border-radius:4px;background:var(--bg-panel);cursor:pointer;" onclick="inspectDraftHighlightItem(${idx})"><b>${it.citation_label}</b> · <span class="muted" style="font-size:11px;">${it.rationale}</span></div>`; }).join("")}</div>` : "";
+    body.innerHTML = histHtml + auditBox + (chips ? `<div style="width:100%;max-width:760px;display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px;">${chips}</div>` : "") + '<div id="draft-pdf-active-banner" class="hidden" style="position:sticky;top:0;z-index:20;width:100%;max-width:760px;margin-bottom:10px;padding:9px 11px;background:var(--bg-panel);border:1px solid var(--border-hard);border-radius:4px;box-shadow:0 6px 20px rgba(0,0,0,0.45);"></div>' + cardsFallback + '<div id="draft-pdf-pages-host" style="display:flex;flex-direction:column;gap:14px;align-items:center;width:100%;"></div>';
+    if (!dst.pages?.length) return;
+    const zoom = (window._activePdfViewerState?.zoomPct || 100) / 100, svgNs = ["http://", "www.w3.org", "/2000/svg"].join("");
+    const host = document.getElementById("draft-pdf-pages-host");
+    dst.pages.forEach((p) => {
+      const frame = document.createElement("div"); frame.className = "pdf-page-frame"; frame.dataset.page = String(p.page);
+      frame.setAttribute("style", `position:relative;width:${Math.round(p.width * 0.72 * zoom)}px;height:${Math.round(p.height * 0.72 * zoom)}px;background:#fff;box-shadow:0 4px 18px rgba(0,0,0,0.4);flex-shrink:0;`);
+      const img = document.createElement("img"); img.src = p.image_data_url; img.setAttribute("style", "width:100%;height:100%;display:block;pointer-events:none;"); frame.appendChild(img);
+      const svg = document.createElementNS(svgNs, "svg"); svg.setAttribute("viewBox", `0 0 ${p.width} ${p.height}`); svg.setAttribute("style", "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;");
+      frame.appendChild(svg); host.appendChild(frame);
+    });
+    if (typeof window.paintDraftPageAnnotations === "function") window.paintDraftPageAnnotations();
+  };
+
+  window.paintDraftPageAnnotations = function () {
+    const dst = window._draftPdfState, svgNs = ["http://", "www.w3.org", "/2000/svg"].join("");
+    document.querySelectorAll("#pdf-reader-body button[onclick^='scrollToDraftCitation(']").forEach((btn, idx) => {
+      const it = dst.items[idx];
+      if (it) btn.style.borderLeftColor = it.verdict === "supported" ? "var(--status-green,#16a34a)" : (it.verdict === "contradicted" ? "#dc2626" : "#d97706");
+    });
+
+    const consumedItemIdxs = new Set();
+
+    (dst.pages || []).forEach((p) => {
+      const svg = document.querySelector(`.pdf-page-frame[data-page="${p.page}"] svg`);
+      if (!svg || !p.words?.length) return;
+      while (svg.firstChild) svg.removeChild(svg.firstChild);
+
+      const inBracket = new Array(p.words.length).fill(false), bracketStartOf = new Array(p.words.length).fill(-1);
+      let depth = 0, curStart = -1;
+      for (let k = 0; k < p.words.length; k++) {
+        const raw = String(p.words[k].text || "");
+        if (raw.includes("[") || raw.includes("(")) { if (depth === 0) curStart = k; depth++; }
+        if (depth > 0) { inBracket[k] = true; bracketStartOf[k] = curStart; }
+        if (raw.includes("]") || raw.includes(")")) { depth = Math.max(0, depth - 1); if (depth === 0) curStart = -1; }
+      }
+      const wNorms = p.words.map((w) => normToken(w.text));
+      const bracketItemsMap = new Map();
+      const citSpansToDraw = [];
+
+      for (let i = 0; i < wNorms.length; i++) {
+        if (!inBracket[i]) continue;
+        let matchedIdx = -1, matchedYrWord = -1;
+        for (let idx = 0; idx < (dst.items || []).length; idx++) {
+          if (consumedItemIdxs.has(idx)) continue;
+          const it = dst.items[idx];
+          const auTok = normToken(String(it.author || "").split(/\s+/)[0]);
+          const yrTok = String(it.year || "").slice(0, 4);
+          if (!auTok || !yrTok) continue;
+          if (wNorms[i] !== auTok && !(auTok.length >= 4 && wNorms[i].startsWith(auTok))) continue;
+          for (let j = i; j < Math.min(wNorms.length, i + 8); j++) {
+            if (!inBracket[j]) break;
+            if (wNorms[j].includes(yrTok)) { matchedIdx = idx; matchedYrWord = j; break; }
+          }
+          if (matchedIdx >= 0) break;
+        }
+        if (matchedIdx >= 0) {
+          consumedItemIdxs.add(matchedIdx);
+          const bStart = bracketStartOf[i];
+          if (bStart >= 0) {
+            const arr = bracketItemsMap.get(bStart) || [];
+            arr.push(matchedIdx);
+            bracketItemsMap.set(bStart, arr);
+          }
+          citSpansToDraw.push({ idx: matchedIdx, wStart: i, wEnd: matchedYrWord });
+          i = matchedYrWord;
+        }
+      }
+
+      bracketItemsMap.forEach((idxs, bStart) => {
+        if (bStart <= 0) return;
+        let cStart = bStart - 1;
+        while (cStart > 0) {
+          const prevRaw = String(p.words[cStart - 1].text || "");
+          if (inBracket[cStart - 1] || prevRaw.includes("]") || prevRaw.includes(")")) break;
+          if (/[.!?]["'\u201d]?\d*$/.test(prevRaw) && !/\b(?:et|al|e\.g|i\.e|vs|fig|eq|dr|mr|ms|prof)\.$/i.test(prevRaw)) break;
+          if ((bStart - cStart) > 55) break;
+          cStart--;
+        }
+        const clauseWords = p.words.slice(cStart, bStart).filter((_, off) => !inBracket[cStart + off]);
+        if (clauseWords.length < 2) return;
+        const boundItems = idxs.map((k) => dst.items[k]).filter(Boolean);
+        const ulCol = boundItems.some((x) => x.verdict === "contradicted") ? "#dc2626" : (boundItems.length > 0 && boundItems.every((x) => x.verdict === "supported") ? "#16a34a" : "#0284c7");
+        const byLine = new Map();
+        clauseWords.forEach((w) => {
+          const ly = Math.round(w.y1 / 6) * 6, cur = byLine.get(ly);
+          if (!cur) byLine.set(ly, { x0: w.x0, y0: w.y0, x1: w.x1, y1: w.y1 });
+          else { cur.x0 = Math.min(cur.x0, w.x0); cur.y0 = Math.min(cur.y0, w.y0); cur.x1 = Math.max(cur.x1, w.x1); cur.y1 = Math.max(cur.y1, w.y1); }
+        });
+        const lineRects = [];
+        byLine.forEach((ln) => {
+          const u = document.createElementNS(svgNs, "rect");
+          u.setAttribute("x", String(ln.x0)); u.setAttribute("y", String(ln.y1 + 1)); u.setAttribute("width", String(Math.max(6, ln.x1 - ln.x0))); u.setAttribute("height", "2");
+          u.setAttribute("fill", ulCol); u.setAttribute("fill-opacity", "0.85"); u.setAttribute("style", "pointer-events:none;");
+          svg.appendChild(u);
+          const hit = document.createElementNS(svgNs, "rect");
+          hit.setAttribute("x", String(ln.x0)); hit.setAttribute("y", String(ln.y0)); hit.setAttribute("width", String(Math.max(6, ln.x1 - ln.x0))); hit.setAttribute("height", String(Math.max(8, (ln.y1 - ln.y0) + 3)));
+          hit.setAttribute("fill", ulCol); hit.setAttribute("fill-opacity", "0"); hit.setAttribute("style", "pointer-events:auto;cursor:pointer;");
+          hit.onclick = (ev) => { ev.stopPropagation(); window.inspectDraftClauseByIndices(idxs); };
+          lineRects.push(hit); svg.appendChild(hit);
+        });
+        lineRects.forEach((hr) => {
+          hr.onmouseenter = () => lineRects.forEach((r) => r.setAttribute("fill-opacity", "0.14"));
+          hr.onmouseleave = () => lineRects.forEach((r) => r.setAttribute("fill-opacity", "0"));
+        });
+      });
+
+      citSpansToDraw.forEach(({ idx, wStart, wEnd }) => {
+        const it = dst.items[idx];
+        const col = it.verdict === "supported" ? "#16a34a" : (it.verdict === "contradicted" ? "#dc2626" : "#d97706");
+        const spanWords = p.words.slice(wStart, wEnd + 1), byLine = new Map();
+        spanWords.forEach((w) => {
+          const ly = Math.round(w.y0 / 6) * 6, cur = byLine.get(ly);
+          if (!cur) byLine.set(ly, { x0: w.x0, y0: w.y0, x1: w.x1, y1: w.y1 });
+          else { cur.x0 = Math.min(cur.x0, w.x0); cur.y0 = Math.min(cur.y0, w.y0); cur.x1 = Math.max(cur.x1, w.x1); cur.y1 = Math.max(cur.y1, w.y1); }
+        });
+        byLine.forEach((ln) => {
+          const r = document.createElementNS(svgNs, "rect");
+          r.setAttribute("class", "draft-cit-rect"); r.setAttribute("data-cidx", String(idx));
+          r.setAttribute("x", String(ln.x0 - 2)); r.setAttribute("y", String(ln.y0 - 1)); r.setAttribute("width", String(Math.max(6, (ln.x1 - ln.x0) + 4))); r.setAttribute("height", String(Math.max(8, (ln.y1 - ln.y0) + 2))); r.setAttribute("rx", "2");
+          r.setAttribute("fill", col); r.setAttribute("fill-opacity", "0.32"); r.setAttribute("stroke", col); r.setAttribute("stroke-width", "1.3");
+          r.setAttribute("style", "pointer-events:auto;cursor:pointer;");
+          r.onclick = (ev) => { ev.stopPropagation(); window.inspectDraftHighlightItem(idx); };
+          svg.appendChild(r);
+        });
+      });
+    });
+  };
+
   window.openBuiltInPdfViewer = async function (filename, sourceId = "", targetQuote = "", targetPage = 1) {
     const el = ensurePdfReaderPanel(), body = document.getElementById("pdf-reader-body"), nameEl = document.getElementById("pdf-reader-filename");
     if (!el || !body) return;
     const st = window._activePdfViewerState;
-st.sourceId = sourceId || window.activeSelectedNode || "";
+    if (window._draftPdfState) window._draftPdfState.tab = "sources";
+    const tSrc = document.getElementById("pdf-tab-sources"), tDrf = document.getElementById("pdf-tab-draft");
+    if (tSrc) tSrc.className = "btn btn-sm btn-primary";
+    if (tDrf) tDrf.className = "btn btn-sm btn-outline";
+    st.sourceId = sourceId || window.activeSelectedNode || "";
     st.activeQuote = targetQuote || "";
     if (st.sourceId && String(window.activeSelectedNode || "") !== String(st.sourceId)) {
       window.activeSelectedNode = st.sourceId;
@@ -299,6 +712,32 @@ if (window.network) window.network.stopSimulation();
       if (body && _pX !== null && _pY !== null && ratio !== 1) { const r = body.getBoundingClientRect(); body.scrollLeft = Math.max(0, rx * ratio - (_pX - r.left)); body.scrollTop = Math.max(0, ry * ratio - (_pY - r.top)); }
     });
   };
+
+  document.addEventListener("mousedown", (e) => {
+    const hdr = e.target?.closest?.("#pdf-reader-header");
+    const el = document.getElementById("pdf-reader-dock");
+    if (!hdr || !el || e.target.closest("button") || !el.classList.contains("pdf-reader-fullscreen")) return;
+    const sx = e.clientX, sy = e.clientY;
+    const onMove = (mv) => {
+      if (Math.hypot(mv.clientX - sx, mv.clientY - sy) > 10) {
+        window.removeEventListener("mousemove", onMove);
+        window.togglePdfReaderFullscreen();
+        el.style.setProperty("left", `${Math.max(48, mv.clientX - 240)}px`, "important");
+        el.style.setProperty("top", `${Math.max(44, mv.clientY - 14)}px`, "important");
+      }
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", () => window.removeEventListener("mousemove", onMove), { once: true });
+  });
+
+  window.addEventListener("mouseup", (e) => {
+    const el = document.getElementById("pdf-reader-dock");
+    if (!el || el.classList.contains("hidden") || el.classList.contains("pdf-reader-fullscreen") || !el.classList.contains("panel-floating")) return;
+    const rect = el.getBoundingClientRect();
+    if (e.clientY <= 12 || rect.top <= 4) {
+      window.togglePdfReaderFullscreen();
+    }
+  });
 
   window.togglePdfReaderFullscreen = function () {
     const el = ensurePdfReaderPanel(); if (!el) return;
@@ -444,11 +883,14 @@ window.renderProjectPdfDirectory = function () {
             </div>
             <div style="display:flex;flex-direction:column;gap:4px;">
               ${g.pdfs.map((p) => `
-                <button type="button" class="btn btn-sm btn-outline" style="justify-content:flex-start;text-align:left;padding:4px 8px;font-size:11px;display:flex;align-items:center;gap:6px;"
-                  onclick="openBuiltInPdfViewer('${escapeHtml(p.stored_name)}', '${escapeHtml(g.nodeId)}')">
-                  <span style="color:var(--accent);">📄</span>
-                  <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(p.display_name || p.stored_name)}</span>
-                </button>
+                <div style="display:flex;align-items:center;gap:5px;">
+                  <button type="button" class="btn btn-sm btn-outline" style="flex:1;min-width:0;justify-content:flex-start;text-align:left;padding:4px 8px;font-size:11px;display:flex;align-items:center;gap:6px;"
+                    onclick="openBuiltInPdfViewer('${escapeHtml(p.stored_name)}', '${escapeHtml(g.nodeId)}')">
+                    <span style="color:var(--accent);">📄</span>
+                    <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(p.display_name || p.stored_name)}</span>
+                  </button>
+                  <button type="button" class="btn btn-sm" onclick="removeSourcePdfFromDirectory('${escapeHtml(g.nodeId)}', '${escapeHtml(p.stored_name)}', event)" title="Delete this PDF from project" style="padding:4px 6px;display:inline-flex;align-items:center;justify-content:center;border:1px solid rgba(220,38,38,0.68);color:#f87171;background:rgba(220,38,38,0.14);border-radius:3px;cursor:pointer;flex-shrink:0;"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="2.5 4.5 13.5 4.5"/><path d="M6 4.5V2.8a.8.8 0 0 1 .8-.8h2.4a.8.8 0 0 1 .8.8v1.7"/><path d="M4 4.5l.7 8.7a1 1 0 0 0 1 .8h4.6a1 1 0 0 0 1-.8l.7-8.7"/><line x1="6.7" y1="7.2" x2="6.7" y2="11.2"/><line x1="9.3" y1="7.2" x2="9.3" y2="11.2"/></svg></button>
+                </div>
               `).join("")}
             </div>
           </div>
@@ -458,21 +900,4 @@ window.renderProjectPdfDirectory = function () {
   };
 
   window.ensurePdfReaderPanel = ensurePdfReaderPanel;
-  window.addEventListener("DOMContentLoaded", () => {
-    const el = ensurePdfReaderPanel();
-    const hdrControls = el.querySelector("#pdf-reader-header > div:last-child");
-    if (hdrControls && !document.getElementById("pdf-dir-btn")) {
-      const dirBtn = document.createElement("button");
-      dirBtn.id = "pdf-dir-btn";
-      dirBtn.type = "button";
-      dirBtn.className = "btn btn-sm btn-outline";
-      dirBtn.textContent = "☰ PDFs";
-      dirBtn.title = "List all attached PDFs by node";
-      dirBtn.onclick = (e) => { e.stopPropagation(); window.renderProjectPdfDirectory(); };
-      hdrControls.insertBefore(dirBtn, hdrControls.firstChild);
-    }
-  });
 })();
-
-
-

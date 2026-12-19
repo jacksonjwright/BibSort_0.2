@@ -186,7 +186,11 @@
           '<input type="text" id="topbar-custom-url" name="bibsort_custom_base_url" autocomplete="off" placeholder="Base URL (e.g. http://localhost:1234)" style="width:100%;box-sizing:border-box;margin-bottom:5px;font-size:10.5px;" />' +
           '<input type="text" id="topbar-custom-model" name="bibsort_custom_model_id" autocomplete="off" placeholder="Model ID (e.g. llama-3-8b)" style="width:100%;box-sizing:border-box;font-size:10.5px;" />' +
         '</div>' +
-        '<input type="password" id="topbar-api-key" placeholder="Paste API key..." style="width:100%;box-sizing:border-box;margin-bottom:8px;font-size:11px;" />' +
+        '<input type="password" id="topbar-api-key" placeholder="Paste API key..." style="width:100%;box-sizing:border-box;margin-bottom:6px;font-size:11px;" />' +
+        '<label class="check-row" title="Batches draft checks into 1 request and retries transient 429/503 overload errors with exponential backoff" style="margin:0 0 8px 0;font-size:10.5px;display:flex;align-items:center;gap:6px;cursor:pointer;">' +
+          '<input type="checkbox" id="topbar-rate-limit-guard" checked onchange="localStorage.setItem(\'bibsort_rate_limit_guard\', this.checked ? \'1\' : \'0\')" style="width:13px;height:13px;margin:0;" />' +
+          '<span>Rate-Limit Guard (Batch + Auto-Retry)</span>' +
+        '</label>' +
         '<div style="display:flex;gap:6px;">' +
           '<button type="button" id="topbar-api-save-btn" class="btn btn-primary btn-sm" style="flex:1;">Save &amp; Connect</button>' +
           '<button type="button" id="topbar-api-disconnect-btn" class="btn btn-outline btn-sm" onclick="disconnectAiProvider()" style="display:none;border-color:#ef4444;color:#ef4444;">Disconnect</button>' +
@@ -220,6 +224,8 @@
     setTimeout(() => {
       const map = loadKeyMap();
       const k = document.getElementById("ont-llm-key")?.value || map["gemini"] || "";
+      const rlChk = document.getElementById("topbar-rate-limit-guard");
+      if (rlChk) rlChk.checked = localStorage.getItem("bibsort_rate_limit_guard") !== "0";
       if (k) {
         const topInp = document.getElementById("topbar-api-key");
         if (topInp) topInp.value = k;

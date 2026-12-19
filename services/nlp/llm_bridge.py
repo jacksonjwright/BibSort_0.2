@@ -1,4 +1,5 @@
-﻿import json
+import time, random
+import json
 import numpy as np
 from .base import NLPProvider
 from .local_lite import LocalLiteNLPProvider
@@ -28,8 +29,22 @@ class OpenAICompatibleLLMProvider(NLPProvider):
     def _resolve_valid_model(base_url: str, model: str, api_key: str = "") -> str:
         return resolve_valid_model(base_url, model, api_key)
 
-    def _chat_json(self, prompt: str, timeout: int = 90) -> dict:
-        return post_chat_json(self.base_url, self.model, self.api_key, prompt, timeout=timeout)
+    def _chat_json(self, prompt: str, timeout: int = 90, rate_limit_guard: bool = True) -> dict:
+        attempts = 4 if rate_limit_guard else 1
+        last_exc = None
+        for attempt in range(attempts):
+            try:
+                return post_chat_json(self.base_url, self.model, self.api_key, prompt, timeout=timeout)
+            except Exception as exc:
+                last_exc = exc
+                msg = str(exc).lower()
+                is_transient = any(tok in msg for tok in ("429", "503", "502", "504", "rate", "quota", "overload", "temporarily", "timeout", "timed out"))
+                if not rate_limit_guard or not is_transient or attempt == attempts - 1:
+                    raise
+                delay = (1.5 * (2 ** attempt)) + random.uniform(0.15, 0.75)
+                print(f"[LLM RATE-LIMIT GUARD] Transient error ({exc}); retrying in {delay:.2f}s (attempt {attempt + 2}/{attempts})...")
+                time.sleep(delay)
+        raise last_exc
 
     def embed_texts(self, texts: list[str]) -> np.ndarray:
         return self._embed_fallback.embed_texts(texts)

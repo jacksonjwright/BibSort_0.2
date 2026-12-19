@@ -85,10 +85,18 @@ class LocalLiteNLPProvider(NLPProvider):
     def embed_texts(self, texts: list[str]) -> np.ndarray:
         if not texts:
             return np.zeros((0, 384), dtype=np.float32)
-        model = self._get_model()
-        vecs = model.encode(texts, convert_to_numpy=True, normalize_embeddings=True)
-        return vecs.astype(np.float32)
-
+        try:
+            model = self._get_model()
+            vecs = model.encode(texts, batch_size=32, show_progress_bar=False, normalize_embeddings=True)
+            return np.asarray(vecs, dtype=np.float32)
+        except Exception:
+            from sklearn.feature_extraction.text import TfidfVectorizer
+            from sklearn.decomposition import TruncatedSVD
+            from sklearn.preprocessing import normalize
+            tfidf = TfidfVectorizer(stop_words='english', ngram_range=(1, 2), max_features=4000).fit_transform(texts)
+            n_comp = min(128, tfidf.shape[0] - 1, tfidf.shape[1] - 1)
+            dense = TruncatedSVD(n_components=n_comp, random_state=42).fit_transform(tfidf) if n_comp >= 2 else tfidf.toarray()
+            return np.asarray(normalize(dense), dtype=np.float32)
     def classify_epistemic_tags(self, doc_vec: np.ndarray) -> list[str]:
         """Assigns domain-neutral #Medium and #Method tags via cosine similarity to structural prototypes."""
         labels, proto_vecs = self._get_prototypes()
@@ -176,3 +184,4 @@ class LocalLiteNLPProvider(NLPProvider):
                 "rationale": f"Supporting/corroborating markers detected: {', '.join(set(fav_hits[:3]))}.",
             }
         return {"stance": "neutral", "rationale": "No explicit evaluative stance cues detected."}
+
